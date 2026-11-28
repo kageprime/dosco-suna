@@ -566,7 +566,7 @@
       "check": {
         "type": "contains",
         "path": "fly.api.toml",
-        "text": "release_command = \"cd /app && NODE_TLS_REJECT_UNAUTHORIZED=0 bun packages/db/scripts/migrate.ts up\""
+        "text": "release_command = \"env NODE_TLS_REJECT_UNAUTHORIZED=0 bun /app/packages/db/scripts/migrate.ts up\""
       }
     },
     {

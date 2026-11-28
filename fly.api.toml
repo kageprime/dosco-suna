@@ -22,7 +22,12 @@ kill_timeout = "2m"
   # "gallery_folder_id" missing). NODE_TLS_REJECT_UNAUTHORIZED is scoped to
   # this one-off process: pg verifies sslmode=require against Supavisor's
   # chain and otherwise fails with SELF_SIGNED_CERT_IN_CHAIN.
-  release_command = "cd /app && NODE_TLS_REJECT_UNAUTHORIZED=0 bun packages/db/scripts/migrate.ts up"
+  # No shell and no `&&`: flyctl splits this string on spaces into argv. The
+  # old `cd /app && …` form spawned `cd` as an executable and the release
+  # machine died with `No such file or directory (os error 2)` (2026-11-28).
+  # `env` sets the one TLS override the migration process needs; the script
+  # path is absolute because the machine starts in `/`.
+  release_command = "env NODE_TLS_REJECT_UNAUTHORIZED=0 bun /app/packages/db/scripts/migrate.ts up"
 
 [env]
   PORT = "8008"

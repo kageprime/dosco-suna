@@ -459,13 +459,28 @@ The API sets `prepare: false` for pooler compatibility.
 **Fly API app (current):** `fly.api.toml` has a `[deploy] release_command` that
 runs `migrate.ts up` before each rollout. Do not remove it: on 2026-11-28 a
 deploy shipped code reading `artifacts.gallery_folder_id` while prod had 9
-pending migrations, and the artifacts route returned `500`. A manual status or
-repair runs inside the live machine, since no one-off dyno exists:
+pending migrations, and the artifacts route returned `500`.
+
+Write it as one space-separated argv command with no shell operators:
+
+```
+release_command = "env NODE_TLS_REJECT_UNAUTHORIZED=0 bun /app/packages/db/scripts/migrate.ts up"
+```
+
+flyctl splits the string on spaces into `init.cmd`; it does not run a shell.
+The old `cd /app && …` form spawned `cd` as an executable and the release
+machine exited with `No such file or directory (os error 2)`, aborting the
+deploy before any rollout (2026-11-28). Use `/usr/bin/env` for the single TLS
+override and an absolute script path — the machine starts in `/`. The array
+form is rejected by flyctl 0.5.18 (`release_command` must be a string).
+
+A manual status or repair runs inside the live machine, since no one-off dyno
+exists:
 
 ```powershell
 $tok = (Get-Content "$env:TEMP\fly-api-token.txt" -Raw).Trim()
 $body = @{ command = @('sh','-c','cd /app && NODE_TLS_REJECT_UNAUTHORIZED=0 bun packages/db/scripts/migrate.ts status'); timeout = 120 } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri 'https://api.machines.dev/v1/apps/dosco-api/machines/d891d170a44e58/exec' -Headers @{ Authorization = "Bearer $tok" } -Body $body -ContentType 'application/json'
+Invoke-RestMethod -Method Post -Uri 'https://api.machines.dev/v1/apps/dosco-api/machines/8577945a4d04d8/exec' -Headers @{ Authorization = "Bearer $tok" } -Body $body -ContentType 'application/json'
 ```
 
 Replace `status` with `up` to apply. The 600 s cap on `machine exec` requires a
