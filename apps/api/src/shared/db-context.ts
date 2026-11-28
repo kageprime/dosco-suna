@@ -31,5 +31,7 @@ export function contextualDatabase(base: Database) {
       if (scope) scope.active = false;
     }
   };
-  return { db, transaction, afterCommit };
+  /** True while statements issued through `db` land inside `transaction`. */
+  const isInTransaction = () => context.getStore()?.active === true;
+  return { db, transaction, afterCommit, isInTransaction };
 }

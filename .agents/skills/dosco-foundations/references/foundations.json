@@ -590,6 +590,17 @@
         "path": "fly.api.toml",
         "text": "DB_POOL_MAX = \"14\""
       }
+    },
+    {
+      "id": "OPS-06",
+      "name": "Best-effort touch writes cannot pin an admission slot for 24 seconds",
+      "status": "behavior-locked",
+      "surface": "apps/api/src/shared/bounded-row-lock.ts",
+      "check": {
+        "type": "contains",
+        "path": "apps/api/src/shared/bounded-row-lock.ts",
+        "text": "SET LOCAL lock_timeout = ${lockTimeout}"
+      }
     }
   ],
   "frozenTrees": {

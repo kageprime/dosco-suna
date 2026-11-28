@@ -6,6 +6,8 @@ import { mockConfigModule } from './reaping/test-support/mock-config';
 // both LEAST (the cap) and GREATEST (monotonicity), a shorten must contain
 // LEAST and never GREATEST, and neither may assign active_since.
 let executed: string[] = [];
+/** GUC setup is recorded apart from the statement under test. */
+let gucStatements: string[] = [];
 /** What the mocked driver returns from `db.execute`. `undefined` reproduces a
  *  driver response returned by `db.execute`. */
 let executeResult: unknown;
@@ -38,11 +40,17 @@ mock.module('../config', () => mockConfigModule());
 mock.module('../shared/db', () => ({
   db: {
     execute: async (query: unknown) => {
-      executed.push(render(query));
+      const text = render(query);
+      if (text.includes('SET LOCAL lock_timeout')) gucStatements.push(text);
+      else executed.push(text);
       if (executeThrows) throw executeThrows;
       return executeResult;
     },
   },
+  // The bounded-write helper opens a transaction to scope its GUC. The mock
+  // runs the action directly; only the statement shape is under test here.
+  withDbTransaction: async <T,>(action: () => Promise<T>): Promise<T> => action(),
+  isInDbTransaction: () => false,
 }));
 
 const {
@@ -60,6 +68,7 @@ const {
 
 beforeEach(() => {
   executed = [];
+  gucStatements = [];
   executeResult = undefined;
   executeThrows = null;
   delete process.env.KORTIX_SANDBOX_TURN_GRANT_MINUTES;
@@ -179,6 +188,13 @@ describe('extendSandboxDeadlineForPresence — the idle grace, capped at the idl
     // The deadline the SET wrote, and the cap it applied.
     expect(readBack).toMatch(/s\.deadline_at.*AS deadline_ms/);
     expect(readBack).toMatch(new RegExp(`86400.*${idleGraceMs() / 1000}.*AS cap_ms`));
+  });
+
+  test('bounds the row-lock wait with a transaction-local lock_timeout', async () => {
+    await extendSandboxDeadlineForPresence({ sessionId: 'sess-1' });
+
+    expect(gucStatements).toHaveLength(1);
+    expect(squish(gucStatements[0])).toContain("SET LOCAL lock_timeout = '3000ms'");
   });
 
   test('returns the written deadline and the cap as Dates', async () => {

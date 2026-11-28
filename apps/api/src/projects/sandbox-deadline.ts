@@ -31,6 +31,7 @@
  */
 
 import { type SQL, sql } from 'drizzle-orm';
+import { withBoundedRowLock } from '../shared/bounded-row-lock';
 import { db } from '../shared/db';
 import {
   NON_TURN_DEADLINE_CAP_MS,
@@ -138,16 +139,18 @@ function presenceCappedDeadline(grantMs: number) {
 export async function extendSandboxDeadlineForPresence(
   target: DeadlineTarget,
 ): Promise<{ deadlineAt: Date; capAt: Date } | null> {
-  const result = await db.execute(sql`
-    UPDATE kortix.session_sandboxes s
-       SET deadline_at = ${presenceCappedDeadline(idleGraceMs())},
-           updated_at = now()
-     WHERE ${targetPredicate(target)} AND s.status IN ('active', 'provisioning')
-    RETURNING (extract(epoch from s.deadline_at) * 1000)::float8 AS deadline_ms,
-              (extract(epoch from ${presenceCap()}) * 1000)::float8 AS cap_ms`);
-  const rows = Array.isArray(result)
-    ? result
-    : (result as { rows?: unknown[] } | null | undefined)?.rows;
+  const rows = await withBoundedRowLock(async () => {
+    const result = await db.execute(sql`
+      UPDATE kortix.session_sandboxes s
+         SET deadline_at = ${presenceCappedDeadline(idleGraceMs())},
+             updated_at = now()
+        WHERE ${targetPredicate(target)} AND s.status IN ('active', 'provisioning')
+       RETURNING (extract(epoch from s.deadline_at) * 1000)::float8 AS deadline_ms,
+                 (extract(epoch from ${presenceCap()}) * 1000)::float8 AS cap_ms`);
+    return Array.isArray(result)
+      ? result
+      : (result as { rows?: unknown[] } | null | undefined)?.rows;
+  });
   const row = rows?.[0] as { deadline_ms: number | string; cap_ms: number | string } | undefined;
   if (!row) return null;
   return { deadlineAt: new Date(Number(row.deadline_ms)), capAt: new Date(Number(row.cap_ms)) };

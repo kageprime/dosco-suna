@@ -17,6 +17,7 @@
  */
 import { sessionPresenceLeases } from '@kortix/db';
 import { and, eq, lte, sql } from 'drizzle-orm';
+import { withBoundedRowLock } from '../../shared/bounded-row-lock';
 import { db } from '../../shared/db';
 import { extendSandboxDeadlineForPresence } from '../sandbox-deadline';
 
@@ -73,10 +74,12 @@ export async function expireSessionPresence(
   tabId: string,
   wroteUntil: Date,
 ): Promise<void> {
-  await db
-    .update(sessionPresenceLeases)
-    .set({ expiresAt: sql`now()` })
-    .where(and(leaseOf(userId, sessionId, tabId), lte(sessionPresenceLeases.expiresAt, wroteUntil)));
+  await withBoundedRowLock(async () => {
+    await db
+      .update(sessionPresenceLeases)
+      .set({ expiresAt: sql`now()` })
+      .where(and(leaseOf(userId, sessionId, tabId), lte(sessionPresenceLeases.expiresAt, wroteUntil)));
+  });
 }
 
 /**
@@ -91,11 +94,14 @@ export async function renewSessionPresence(
   tabId: string,
   opts: { extendDeadline: boolean },
 ): Promise<Date | null> {
-  const [renewed] = await db
-    .update(sessionPresenceLeases)
-    .set({ expiresAt: new Date(Date.now() + PRESENCE_LEASE_MS) })
-    .where(leaseOf(userId, sessionId, tabId))
-    .returning({ expiresAt: sessionPresenceLeases.expiresAt });
+  const renewed = await withBoundedRowLock(async () => {
+    const [row] = await db
+      .update(sessionPresenceLeases)
+      .set({ expiresAt: new Date(Date.now() + PRESENCE_LEASE_MS) })
+      .where(leaseOf(userId, sessionId, tabId))
+      .returning({ expiresAt: sessionPresenceLeases.expiresAt });
+    return row;
+  });
   if (!renewed) return null;
   if (opts.extendDeadline) await extendSandboxDeadlineForPresence({ sessionId });
   return renewed.expiresAt;

@@ -33,6 +33,7 @@ import {
 import { recoverTurnsAfterRuntimeRestart } from '../projects/session-lifecycle/runtime-restart-recovery';
 import { isPlatinumNotRunningVerdict } from '../shared/platinum-not-running';
 import { setBounded } from '../shared/bounded-cache';
+import { withBoundedRowLock } from '../shared/bounded-row-lock';
 import { db } from '../shared/db';
 import { isUuid } from '../shared/validate';
 import { resolvePreviewUserContext } from '../shared/preview-ownership';
@@ -449,10 +450,12 @@ export async function markSandboxUsed(sandboxId: string): Promise<void> {
       .limit(1);
     if (!row) return;
 
-    await db
-      .update(sessionSandboxes)
-      .set({ lastUsedAt: now, updatedAt: now })
-      .where(eq(sessionSandboxes.sandboxId, row.sandboxId));
+    await withBoundedRowLock(async () => {
+      await db
+        .update(sessionSandboxes)
+        .set({ lastUsedAt: now, updatedAt: now })
+        .where(eq(sessionSandboxes.sandboxId, row.sandboxId));
+    });
 
     // Passive proxy traffic (an open tab polling the runtime, a background stream
     // reconnect) must NOT heal a deliberately-stopped box back to active —
