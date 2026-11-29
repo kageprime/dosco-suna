@@ -288,6 +288,17 @@
       }
     },
     {
+      "id": "BRD-16",
+      "name": "GenUI managed skill generator keeps Dosco wording",
+      "status": "brand-locked",
+      "surface": "packages/sdk/src/genui/prompt.ts",
+      "check": {
+        "type": "excludes",
+        "path": "packages/sdk/src/genui/prompt.ts",
+        "text": "The Kortix chat"
+      }
+    },
+    {
       "id": "PRD-01",
       "name": "Marketplace API is retired",
       "status": "frozen",

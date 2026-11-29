@@ -274,4 +274,20 @@ describe('Dosco brand surfaces guard', () => {
       expect(hits).toEqual([]);
     });
   });
+
+  describe('GenUI managed skill', () => {
+    test('the generator and its committed output say Dosco, not Kortix', () => {
+      const sources = [
+        'packages/sdk/src/genui/prompt.ts',
+        'packages/sdk/scripts/genui-skill.ts',
+        'packages/starter/templates/managed/skills/kortix-genui/SKILL.md',
+      ];
+      for (const rel of sources) {
+        const content = readFileSync(join(REPO_ROOT, rel), 'utf8');
+        expect(content).not.toContain('Kortix web');
+        expect(content).not.toContain('Kortix agent');
+        expect(content).not.toContain('https://kortix.com');
+      }
+    });
+  });
 });
