@@ -151,6 +151,7 @@ import {
   getRetryInfo,
   getRetryMessage,
   shouldShowToolPart,
+  unwrapError,
 } from '../../internal/session-types';
 import {
   isAbortError,
@@ -391,9 +392,11 @@ export function deriveTurnErrorPresentation(input: {
       };
     case 'cause': {
       // The ledger keeps the provider body as recorded (`400: {"message": …}`): show the
-      // gateway's sentence and next step, as a transcript error does.
+      // gateway's sentence and next step, as a transcript error does. A relayed 429 has no
+      // gateway envelope, so the ledger's own words still need unwrapping before they can
+      // sit in a sentence slot.
       const gateway = extractGatewayErrorDetails(notice.message);
-      return { isAbort: false, text: gateway?.message || notice.message, suggestion: gateway?.message ? gateway.suggestion : undefined };
+      return { isAbort: false, text: gateway?.message || unwrapError(notice.message), suggestion: gateway?.message ? gateway.suggestion : undefined };
     }
     case 'unexplained':
       return {

@@ -154,6 +154,23 @@ const CASES: DebugCase[] = [
     row: 'checkpoint, opens',
   },
   {
+    // A 429 is relayed verbatim by the gateway, so no gateway envelope reaches
+    // the transcript. The daemon's own `code: rate_limit` must not promote the
+    // provider body into the sentence slot.
+    title: 'A relayed Google 429 body (no gateway envelope)',
+    error: {
+      name: 'UnknownError',
+      code: 'rate_limit',
+      data: {
+        message:
+          '429: {"error":{"code":429,"message":"Individual quota reached. Please upgrade your subscription.","status":"RESOURCE_EXHAUSTED","details":[{"reason":"QUOTA_EXHAUSTED"}]}}',
+        statusCode: 429,
+      },
+    },
+    sentence: 'Individual quota reached. Please upgrade your subscription.',
+    row: 'checkpoint, opens',
+  },
+  {
     title: 'Plain sentence (nothing to open)',
     error: { name: 'UnknownError', data: { message: 'Connection reset by peer' } },
     sentence: 'Connection reset by peer',

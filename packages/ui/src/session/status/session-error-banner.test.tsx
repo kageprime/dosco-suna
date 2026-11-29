@@ -204,6 +204,19 @@ describe('TurnErrorDisplay checkpoint row', () => {
     expect(html).not.toContain('aria-expanded');
   });
 
+  test('a body in the sentence slot shows a sentence; the body stays in the fold', () => {
+    const body =
+      '429: {"error":{"message":"Individual quota reached. Please upgrade your subscription.","status":"RESOURCE_EXHAUSTED"}}';
+    const closed = renderToStaticMarkup(<TurnErrorDisplay errorText={body} errorRaw={body} />);
+    expect(closed).toContain('>Stopped<');
+    expect(closed).toContain('Individual quota reached. Please upgrade your subscription.');
+    expect(closed).not.toContain('RESOURCE_EXHAUSTED');
+    const open = renderToStaticMarkup(
+      <TurnErrorDisplay errorText={body} errorRaw={body} defaultDetailsOpen />,
+    );
+    expect(open).toContain('RESOURCE_EXHAUSTED');
+  });
+
   test('the gateway suggestion stays visible while the row is closed', () => {
     const html = renderToStaticMarkup(
       <TurnErrorDisplay

@@ -392,6 +392,30 @@ describe('extractGatewayErrorDetails — a gateway body serialized into data.mes
     expect(details?.code).toBe('rate_limit');
     expect(details?.message).toBe('Too many requests');
   });
+
+  // The gateway relays a 429 body verbatim (`providerClientErrorBody`), so a
+  // provider body can reach the transcript with no gateway envelope in it.
+  // The daemon's own `code: rate_limit` must not make that body the sentence.
+  test('a provider 429 body in data.message yields its sentence, not the serialized body', () => {
+    const body = {
+      error: {
+        code: 429,
+        message: 'Individual quota reached. Please upgrade your subscription.',
+        status: 'RESOURCE_EXHAUSTED',
+        details: [{ reason: 'QUOTA_EXHAUSTED' }],
+      },
+    };
+    const raw = `429: ${JSON.stringify(body)}`;
+    const daemonError = {
+      name: 'UnknownError',
+      code: 'rate_limit',
+      data: { message: raw, statusCode: 429 },
+    };
+    const sentence = 'Individual quota reached. Please upgrade your subscription.';
+    expect(extractGatewayErrorDetails(daemonError)?.message).toBe(sentence);
+    expect(sessionErrorSentence(daemonError)).toBe(sentence);
+    expect(rawErrorText(daemonError)).toBe(raw);
+  });
 });
 
 // The AI SDK's `JSONParseError` text when a streamed chunk fails to parse —
@@ -519,6 +543,14 @@ describe('sessionErrorSentence — the six gallery cases', () => {
     // the live-stream path already preferred the gateway message.
     expect(unwrapError(ERROR_CASES[1].error)).toBe('Bad Request');
     expect(sessionErrorSentence(ERROR_CASES[1].error)).toBe('Insufficient credits.');
+  });
+
+  test('a sentence is terminal: unwrapping the result changes nothing', () => {
+    const error = { name: 'UnknownError', code: 'rate_limit', data: {
+      message: '429: {"error":{"message":"Individual quota reached. Please upgrade your subscription.","status":"RESOURCE_EXHAUSTED"}}',
+    } };
+    const sentence = sessionErrorSentence(error);
+    expect(unwrapError(sentence)).toBe(sentence);
   });
 });
 

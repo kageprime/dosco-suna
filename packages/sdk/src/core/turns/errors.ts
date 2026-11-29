@@ -499,8 +499,14 @@ function gatewayFieldsFrom(obj: Record<string, unknown>): GatewayErrorDetails | 
     !attemptFailures
   )
     return undefined;
-  const message =
+  const rawMessage =
     (typeof obj.message === 'string' && obj.message) || extractErrorFromObject(obj) || '';
+  // `message` is documented as the sentence every host shows. A 429 is relayed
+  // verbatim by the gateway, so this value can still be a serialized provider
+  // body (`429: {"error":{…}}`) — `unwrapError` is the one rule that turns it
+  // into words. Keep an empty message empty: callers use `|| unwrapError(raw)`
+  // to reach a sentence found elsewhere in the same error.
+  const message = rawMessage ? unwrapError(rawMessage) : '';
   return {
     message, provider, code, suggestion, upstreamStatus, requestId, attemptFailures,
     ...(requestedModel ? { requestedModel } : {}),

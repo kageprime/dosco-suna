@@ -241,6 +241,20 @@ describe('SessionChat turn error presentation', () => {
     expect(row).toEqual({ text: undefined, isAbort: false, suggestion: undefined });
     expect(row.text).toBeUndefined();
   });
+
+  test('a control-plane cause carrying a relayed 429 body shows its sentence', () => {
+    const row = deriveTurnErrorPresentation({
+      turnError: undefined,
+      isAbort: false,
+      notice: {
+        kind: 'cause',
+        name: 'UnknownError',
+        message:
+          '429: {"error":{"message":"Individual quota reached. Please upgrade your subscription.","status":"RESOURCE_EXHAUSTED"}}',
+      },
+    });
+    expect(row.text).toBe('Individual quota reached. Please upgrade your subscription.');
+  });
 });
 
 describe('SessionChat transcript rows', () => {

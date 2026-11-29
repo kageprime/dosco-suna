@@ -32,6 +32,7 @@ import {
   canManageBilling,
   isAbortError,
   turnRetryLabel,
+  unwrapError,
   type GatewayErrorDetails,
 } from '@kortix/sdk';
 import {
@@ -452,11 +453,15 @@ function TurnErrorCheckpoint({
   const detail = raw?.trim().toLowerCase() === 'unknown' ? undefined : raw;
   const canOpen = describeTurnErrorRow({ text, gateway, raw: detail }).expandable;
 
+  // Last line of defence for the sentence slot: a host can pass a stored error
+  // body here, and a body is never a sentence. `unwrapError` is idempotent for
+  // prose, so it only changes the cases that would print `429: {…}` under the
+  // Stopped row. The untouched body stays in the disclosure below.
   const displayText = /^\s*(?:\d{3}\s+)?<(?:!doctype|html|head|body)\b/i.test(text)
     ? (text.includes('application-error') || text.includes('Application Error')
         ? 'The server timed out or was temporarily unavailable (Heroku 503).'
         : 'The server returned an error page.')
-    : text;
+    : unwrapError(text);
 
   const row = (
     <div className="w-full text-left text-sm">
