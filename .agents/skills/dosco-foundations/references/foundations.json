@@ -601,6 +601,17 @@
         "path": "apps/api/src/shared/bounded-row-lock.ts",
         "text": "SET LOCAL lock_timeout = ${lockTimeout}"
       }
+    },
+    {
+      "id": "OPS-07",
+      "name": "The lease delete uses the bounded row lock too",
+      "status": "behavior-locked",
+      "surface": "apps/api/src/projects/lib/session-presence.ts",
+      "check": {
+        "type": "contains",
+        "path": "apps/api/src/projects/lib/session-presence.ts",
+        "text": "await withBoundedRowLock(async () => {\n    await db.delete(sessionPresenceLeases)"
+      }
     }
   ],
   "frozenTrees": {

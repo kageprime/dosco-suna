@@ -58,7 +58,11 @@ export async function upsertSessionPresence(
 
 /** The tab hid: drop its lease. Its stream renews nothing until it is visible again. */
 export async function deleteSessionPresence(userId: string, sessionId: string, tabId: string): Promise<void> {
-  await db.delete(sessionPresenceLeases).where(leaseOf(userId, sessionId, tabId));
+  // A tab-hide cleanup: losing the race to a 3 s lock timeout only leaves the
+  // lease until its own 90 s expiry. Never pin an admission slot for its wait.
+  await withBoundedRowLock(async () => {
+    await db.delete(sessionPresenceLeases).where(leaseOf(userId, sessionId, tabId));
+  });
 }
 
 /**

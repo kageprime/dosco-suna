@@ -46,7 +46,13 @@ mock.module('../lib/access', () => ({
 }));
 
 mock.module('../../shared/db', () => ({
+  // The bounded-row-lock helper scopes its lock_timeout in a transaction and
+  // issues a SET LOCAL before the write. Run both inline; the assertions here
+  // are about the route, not about the GUC.
+  withDbTransaction: async <T,>(action: () => Promise<T>): Promise<T> => action(),
+  isInDbTransaction: () => false,
   db: {
+    execute: async () => [],
     insert: () => ({
       values: (values: Record<string, unknown>) => ({
         onConflictDoUpdate: async (conflict: { set: Record<string, unknown> }) => {
