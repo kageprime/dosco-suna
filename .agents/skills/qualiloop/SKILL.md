@@ -2,6 +2,9 @@
 name: qualiloop
 description: "QualiLoop tests and traces the My Kortix agent from outside: it chats with it through POST /v1/qualiloop/chat on dev, reads each turn's trace, and judges the replies. Load WHENEVER you run, read or change QualiLoop tests, suites, problems or checks (`npx qualiloop ...`); touch apps/api/src/qualiloop or apps/api/src/projects/qualiloop; or change a system prompt, a tool or a managed skill of the agent, since QualiLoop's system knowledge must then be sent again."
 ---
+## Driving rule
+
+Apply root `AGENTS.md` section **Deeper, not bigger. This is the most important rule.** first. See `.agents/skills/driving-rule/SKILL.md`. Deeper, not bigger.
 
 # QualiLoop
 

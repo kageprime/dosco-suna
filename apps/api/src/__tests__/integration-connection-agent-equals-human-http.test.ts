@@ -263,4 +263,3 @@ describe('a plain member connects their own account — their sessions get the s
     }
   });
 });
-

@@ -8,7 +8,7 @@ from kx import *
 cfg = kj('agents config web-scout') or {}
 block = cfg.get('block') or {}
 open(f'{V}/web-scout.json', 'w').write(json.dumps(cfg, indent=1))
-none = lambda v: v in (None, 'none', [], '') 
+none = lambda v: v in (None, 'none', [], '')
 tools = block.get('tools')
 names = [str(t).lower() for t in tools] if isinstance(tools, list) else (list(tools) if isinstance(tools, dict) else [])
 writes = tools in (None, 'all', '*') or any(re.fullmatch(r'write|edit|bash|apply_patch|multiedit', n) for n in names) or (isinstance(tools, dict) and any(tools.get(k) not in (False, 'deny') for k in ('write', 'edit', 'bash')))
