@@ -133,7 +133,7 @@ export function retryAfterSeconds(header: string | null): number {
 }
 
 export function driveStorageAvailable(): boolean {
-  return isPlatinumConfigured() || Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return isPlatinumConfigured() || Boolean(config.SUPABASE_URL && config.SUPABASE_SERVICE_ROLE_KEY);
 }
 
 const FILE_TIMEOUT_MS = 5 * 60_000;
@@ -423,7 +423,15 @@ export function isMissingVolume(err: unknown): boolean {
 export async function openDriveVolume(
   volume: DriveVolume,
   signal?: AbortSignal,
-  opts: { preferShared?: boolean } = {},
+  opts: {
+    preferShared?: boolean;
+    /**
+     * What a volume this open creates is created with: `type: 'block'` makes
+     * a block volume where an untyped open would get a shared one. An open of
+     * a volume that exists already ignores it.
+     */
+    create?: { type?: VolumeType };
+  } = {},
 ): Promise<VolumeInfo> {
   if (!isPlatinumConfigured()) {
     return supabaseDriveStorage.openVolume(volume, signal);
@@ -436,7 +444,7 @@ export async function openDriveVolume(
   try {
     const info = await callJson<VolumeInfo & { region?: string }>(volume, v(volume), {
       method: 'PUT',
-      body: JSON.stringify({ sync_mode: 'drive' }),
+      body: JSON.stringify({ sync_mode: 'drive', ...opts.create }),
       ...(signal ? { signal } : {}),
     });
     assertOwnRegion(volume, info);
@@ -759,6 +767,19 @@ export async function commitVolumeUpload(volume: DriveVolume, uploadId: string):
   });
 }
 
+/**
+ * Drop a block upload that will not be committed. Storage holds an open
+ * upload, and one of the org's few upload slots, until it lapses (about 15
+ * minutes) otherwise.
+ */
+export async function cancelVolumeUpload(volume: DriveVolume, uploadId: string): Promise<void> {
+  if (!isPlatinumConfigured()) return;
+  await call(volume, `${v(volume)}/files/upload/${encodeURIComponent(uploadId)}`, {
+    method: 'DELETE',
+    signal: AbortSignal.timeout(30_000),
+  });
+}
+
 // ─── The block upload on a shared volume ──────────────────────────────────
 //
 // A shared volume has no block upload (422 `sharedfs_unsupported`), but the
@@ -1047,6 +1068,34 @@ export async function removeVolumeFile(volume: DriveVolume, path: string, recurs
   await call(volume, `${v(volume)}/files?${q}`, { method: 'DELETE', signal: AbortSignal.timeout(FILE_TIMEOUT_MS) });
 }
 
+/**
+ * Who a write is for and why, as Platinum records them on the commit
+ * (Platinum PR #3899: `on_behalf_of` and `message`). Platinum refuses a bad
+ * value with 400, so a caller sends only cleaned values
+ * (projects/config-volume/attribution.ts). A Platinum without the feature
+ * ignores both (production, measured 2026-12-02).
+ */
+export interface VolumeAttribution {
+  on_behalf_of: { kind: string; id: string; label: string };
+  message?: string;
+}
+
+export interface VolumeCommit {
+  id: string;
+  kind: string;
+  author: { kind: string; id: string | null };
+  /** Who the write was for; absent from a Platinum without the feature, null when the write named none. */
+  on_behalf_of?: { kind: string; id: string; label: string } | null;
+  /** Why; absent from a Platinum without the feature, null when the write named none. */
+  message?: string | null;
+  created_at: string;
+  on_head?: boolean;
+  parent_id?: string | null;
+  base_id?: string | null;
+  merged_from?: string[];
+  stats?: { changed_paths?: number; deleted_paths?: number };
+}
+
 export async function listVolumeCommits(volume: DriveVolume, limit = 100, opts: { includeSide?: boolean; before?: string } = {}): Promise<VolumeCommit[]> {
   if (!isPlatinumConfigured()) {
     return supabaseDriveStorage.listVolumeCommits(volume, limit, opts);
@@ -1054,6 +1103,16 @@ export async function listVolumeCommits(volume: DriveVolume, limit = 100, opts: 
   const query = new URLSearchParams({ limit: String(limit), ...(opts.includeSide ? { include_side: 'true' } : {}), ...(opts.before ? { before: opts.before } : {}) });
   const r = await callJson<{ commits: VolumeCommit[] }>(volume, `${v(volume)}/commits?${query}`);
   return r.commits ?? [];
+}
+
+/**
+ * Take a commit now (`POST /v1/volumes/:v/commit`). A shared volume commits on
+ * its own only every 10 minutes when something changed, so a caller whose
+ * writes are versions (Memory pages) commits after each one.
+ */
+export async function commitVolume(volume: DriveVolume): Promise<void> {
+  if (!isPlatinumConfigured()) return;
+  await call(volume, `${v(volume)}/commit`, { method: 'POST', body: '{}' });
 }
 
 export async function getVolumeCommit(volume: DriveVolume, commitId: string): Promise<VolumeCommit> {
@@ -1089,11 +1148,14 @@ export async function listVolumeMounts(volume: DriveVolume): Promise<VolumeMount
   }));
 }
 
-export async function restoreVolume(volume: DriveVolume, to: string): Promise<void> {
+export async function restoreVolume(volume: DriveVolume, to: string, said?: VolumeAttribution): Promise<VolumeCommit | undefined> {
   if (!isPlatinumConfigured()) {
-    return supabaseDriveStorage.restoreVolume(volume, to);
+    await supabaseDriveStorage.restoreVolume(volume, to);
+    return undefined;
   }
-  await call(volume, `${v(volume)}/restore`, { method: 'POST', body: JSON.stringify({ to }) });
+  const res = await call(volume, `${v(volume)}/restore`, { method: 'POST', body: JSON.stringify({ to, ...said }) });
+  const body = (await res.json().catch(() => null)) as Partial<VolumeCommit> | null;
+  return body && typeof body.id === 'string' && body.id ? (body as VolumeCommit) : undefined;
 }
 
 // replica-local: Platinum's org limits change only by an operator, so a stale copy for 10 minutes is harmless. `at` = when it expires.

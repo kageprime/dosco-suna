@@ -61,7 +61,7 @@ const KORTIX_APPD_HEALTH_WAIT =
   'sleep 1; done; exit 1';
 import { sandboxOwnershipMarker } from '../sandbox-ownership';
 import { logger } from '../../lib/logger';
-import { buildFeatureFlagSandboxEnv } from '../../projects/lib/feature-flag-env';
+import { buildFeatureFlagSandboxEnv } from '../../projects/surface';
 
 const MANAGED_METADATA = 'kortix_managed';
 const ENV_METADATA = 'kortix_env';

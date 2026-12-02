@@ -121,6 +121,8 @@ export const WORKSPACE_KEY_CLASSES = {
     'project_session_groups',
     'project_session_public_shares',
     'project_sessions',
+    // Reactions on session messages (2026-11-29): account_id and project_id NOT NULL.
+    'session_message_reactions',
     'project_snapshot_builds',
     'project_spaces',
     'project_trigger_event_polls',
@@ -184,6 +186,7 @@ export const WORKSPACE_KEY_CLASSES = {
     'artifact_events',
     'base_tip_checks',
     'chat_channel_bindings',
+    'chat_delivery_health',
     'chat_installs',
     'chat_pending_auth_messages',
     'chat_threads',
@@ -193,6 +196,8 @@ export const WORKSPACE_KEY_CLASSES = {
     'config_release_failures',
     'config_release_heads',
     'config_releases',
+    // A workspace's config volume (Config Volume Plan P3.1, 2026-12-02).
+    'config_volumes',
     'connector_project_policies',
     'connector_project_settings',
     'connector_sync_fences',

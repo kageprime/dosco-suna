@@ -1,6 +1,6 @@
 /** Connector connections: list, roster, and create (own and project-shared). */
 import { createRoute, z } from '@hono/zod-openapi';
-import { ConnectionMetadataSchema, ReconcileConnectionInputSchema } from '@kortix/api-contract';
+import { CONNECTOR_SLUG_RE, ConnectionMetadataSchema, ReconcileConnectionInputSchema } from '@kortix/api-contract';
 import { connectorConnections, connectors, projectSessionConnectorBindings } from '@kortix/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { ensureProjectComputer } from '../../connectors/sync';
@@ -29,6 +29,7 @@ import { requestAgentPrincipalReach } from '../lib/personal-resources';
 import { readJsonObject } from '../../shared/http-body';
 import { canonicalConnectorAlias } from '../lib/session-connector-bindings';
 import { connectionIdsWithCredentials } from '../../connectors/credentials';
+import { provisionKortixAgentAccountIfOwn } from '../../connectors/kortix-agent/provision';
 import {
   ConnectionViewSchema,
   computerConnectionFields,
@@ -161,7 +162,7 @@ export function registerConnectionsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -271,7 +272,7 @@ export function registerConnectionsRoutes(): void {
               credentialed.has(item.connection.connectionId),
             ),
           })),
-      });
+      }, 200);
     },
   );
 
@@ -291,7 +292,7 @@ export function registerConnectionsRoutes(): void {
         ...errors(403, 404),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -339,7 +340,7 @@ export function registerConnectionsRoutes(): void {
           owner_id: row.ownerId,
           status: row.status,
         })),
-      });
+      }, 200);
     },
   );
 
@@ -357,7 +358,7 @@ export function registerConnectionsRoutes(): void {
             'application/json': {
               schema: z
                 .object({
-                  connector_alias: z.string().regex(/^[a-z][a-z0-9_-]{0,127}$/),
+                  connector_alias: z.string().regex(CONNECTOR_SLUG_RE),
                   label: z.string().trim().min(1).max(255),
                   metadata: ConnectionMetadataSchema.optional(),
                 })
@@ -372,7 +373,7 @@ export function registerConnectionsRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -395,6 +396,7 @@ export function registerConnectionsRoutes(): void {
         .select({
           connectorId: connectors.connectorId,
           providerType: connectors.providerType,
+          config: connectors.config,
         })
         .from(connectors)
         .where(
@@ -434,7 +436,8 @@ export function registerConnectionsRoutes(): void {
         createdBy: loaded.userId,
       });
       if (!connection) return c.json({ error: 'Connection could not be reconciled' }, 409);
-      return c.json(serializeConnection({ ...connection, connectorAlias }), created ? 201 : 200);
+      const minted = await provisionKortixAgentAccountIfOwn({ projectId, connectorId: connector.connectorId, connectionId: connection.connectionId, providerType: connector.providerType, config: connector.config });
+      return c.json({ ...serializeConnection({ ...connection, connectorAlias }), ...(minted ? { authorized: true } : {}) }, created ? 201 : 200);
     },
   );
 
@@ -459,7 +462,7 @@ export function registerConnectionsRoutes(): void {
         ...errors(400, 403, 404, 409),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const projectId = workspaceIdParam(c);
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
@@ -511,6 +514,7 @@ export function registerConnectionsRoutes(): void {
         .select({
           connectorId: connectors.connectorId,
           providerType: connectors.providerType,
+          config: connectors.config,
         })
         .from(connectors)
         .where(
@@ -566,7 +570,9 @@ export function registerConnectionsRoutes(): void {
         createdBy: loaded.userId,
       });
       if (!connection) return c.json({ error: 'Connection could not be reconciled' }, 409);
-      const view = serializeConnection({ ...connection, connectorAlias });
+      // A Kortix agent-identity account needs no sign-in: Kortix mints it now.
+      const minted = await provisionKortixAgentAccountIfOwn({ projectId, connectorId: connector.connectorId, connectionId: connection.connectionId, providerType: connector.providerType, config: connector.config });
+      const view = { ...serializeConnection({ ...connection, connectorAlias }), ...(minted ? { authorized: true } : {}) };
       return c.json(view, created ? 201 : 200);
     },
   );

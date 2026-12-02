@@ -217,7 +217,7 @@ export function ChatInputControl({
   const tHardcodedUi = useTranslations('hardcodedUi');
   const tPooled = useTranslations('pooledSecrets');
   const overrides = useChatInputOverrides();
-  const { primaryAgents, label } = useComposerAgentChoices(agents);
+  const { primaryAgents, label } = useComposerAgentChoices(agents, selectedAgent);
   const baseId = useId();
 
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
@@ -680,11 +680,8 @@ export function ChatInputControl({
               key={agent.name}
               checked={agent.name === displayedName}
               onSelect={() => onAgentChange?.(agent.name)}
-              icon={<AgentMark slug={agent.name} size={21} tile={28} />}
+              icon={<AgentMark slug={agent.name} size={14} />}
               label={label(agent.name)}
-              description={
-                isMyKortixAgentName(agent.name) ? t('myKortixRoutes') : agent.description
-              }
             />
           ))}
           {filteredAgents.length === 0 ? (

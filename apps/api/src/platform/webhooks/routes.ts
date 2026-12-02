@@ -33,7 +33,7 @@ sandboxWebhooksApp.openapi(
       ...errors(400, 401, 503),
     },
   }),
-  async (c: any) => {
+  async (c) => {
     const rawBody = await c.req.text();
     const { status, body } = await handleDaytonaWebhook(rawBody, (h: string) => c.req.header(h));
     return c.json(body, status);
@@ -51,7 +51,7 @@ sandboxWebhooksApp.openapi(
       ...errors(400, 401, 503),
     },
   }),
-  async (c: any) => {
+  async (c) => {
     const rawBody = await c.req.text();
     const { status, body } = await handleE2bWebhook(rawBody, (h: string) => c.req.header(h));
     return c.json(body, status);
@@ -70,7 +70,7 @@ if (config.PLATINUM_WEBHOOK_SECRET) {
         ...errors(400, 401, 503),
       },
     }),
-    async (c: any) => {
+    async (c) => {
       const rawBody = await c.req.text();
       const { status, body } = await handlePlatinumWebhook(rawBody, (h: string) => c.req.header(h));
       return c.json(body, status);

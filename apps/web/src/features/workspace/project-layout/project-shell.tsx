@@ -16,12 +16,7 @@ import { PersonalOnboardingWelcome } from '@/components/projects/personal-onboar
 import { ProjectPendingScreen } from '@/components/projects/project-pending-screen';
 import { Button } from '@kortix/ui/button';
 import Hint from '@kortix/ui/hint';
-import {
-  SIDEBAR_COOKIE_MAX_AGE,
-  SIDEBAR_COOKIE_NAME,
-  SidebarEdgePeek,
-  useSidebar,
-} from '@kortix/ui/sidebar';
+import { SidebarEdgePeek, useSidebar } from '@kortix/ui/sidebar';
 import { useBrandingScope } from '@kortix/ui/internal/branding/branding-provider';
 import { AppProviders } from '@/features/layout/app-providers';
 import { useAuth } from '@/features/providers/auth-provider';
@@ -30,8 +25,9 @@ import { parseSidebarStateCookie } from '@kortix/ui/workspace/layout/sidebar-coo
 import { useDesktopShell } from '@kortix/ui/internal/layout/sidebar-opener';
 import { openCommandPalette } from '@kortix/ui/internal/layout/open-command-palette';
 import { ProjectSidebar } from '@kortix/ui/workspace';
+import { HelpMenu } from '@/features/layout/help-menu/help-menu';
+import { useAppsModalStore } from '@kortix/ui/internal/stores/apps-modal-store';
 import { WorkspaceSwitcher } from '@/features/workspace/project-sidebar/workspace-switcher';
-import { DownloadModal } from '@/features/marketing/download/download-modal';
 import { SettingsPanel } from '@/features/workspace/settings/settings-panel';
 import {
   isAccountGraduatedSection,
@@ -62,6 +58,7 @@ import {
   useDesktopTabsEnabled,
 } from '@/features/desktop-tabs/desktop-tabs-gate';
 import { keepActivePreview } from '@/features/desktop-tabs/desktop-tabs-store';
+import { WORKSPACE_SETTINGS_RAIL_HOST } from '@/features/workspace/project-admin/workspace-settings-host';
 
 const CommandPalette = lazy(() =>
   import('@/features/workspace/command-palette').then((mod) => ({
@@ -87,6 +84,13 @@ interface ProjectShellProps {
  * the shell is gated behind client auth, so the provider never renders during
  * SSR and this cannot cause a hydration mismatch.
  */
+/**
+ * The sidebar's Download app and phone app cards open Apps and extensions,
+ * the app's one download surface (KRTX-5116). Module-level, so the sidebar
+ * gets one stable callback.
+ */
+const openAppsModal = () => useAppsModalStore.getState().setOpen(true);
+
 function readSidebarOpenCookie(): boolean | undefined {
   if (typeof document === 'undefined') return undefined;
   return parseSidebarStateCookie(document.cookie);
@@ -96,23 +100,6 @@ export function ProjectShell({ projectId, initialSidebarOpen, children }: Projec
   const resolvedSidebarOpen = initialSidebarOpen ?? readSidebarOpenCookie();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const pathname = usePathname();
-  const [sidebarOpen, setSidebarOpen] = useState<boolean | undefined>(
-    resolvedSidebarOpen,
-  );
-
-  const activeSidebarOpen = sidebarOpen ?? resolvedSidebarOpen ?? true;
-
-  const handleSidebarOpenChange = useCallback(
-    (open: boolean) => {
-      setSidebarOpen(open);
-      if (typeof document !== 'undefined') {
-        document.cookie = `${SIDEBAR_COOKIE_NAME}=${open}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
-      }
-    },
-    [],
-  );
-
   const { user, isLoading: authLoading, bootstrapError } = useAuth();
 
   // Warms the config cache for the capability pages; nothing in the shell waits on it.
@@ -231,11 +218,6 @@ export function ProjectShell({ projectId, initialSidebarOpen, children }: Projec
     }
   }, []);
 
-  // The sidebar's Download app row opens this; a stable callback keeps the
-  // sidebar from re-rendering on every shell render.
-  const [downloadOpen, setDownloadOpen] = useState(false);
-  const openDownloadApp = useCallback(() => setDownloadOpen(true), []);
-
   // New-session navigation opens the project composer. The first send creates
   // the durable session.
   const newSession = useNewProjectSession(projectId);
@@ -283,14 +265,14 @@ export function ProjectShell({ projectId, initialSidebarOpen, children }: Projec
         showSidebar
         showGlobalUserSettingsModal={false}
         defaultSidebarOpen={resolvedSidebarOpen}
-        sidebarOpen={activeSidebarOpen}
-        onSidebarOpenChange={handleSidebarOpenChange}
         sidebarContent={
           <ProjectSidebar
             projectId={projectId}
             menu={<WorkspaceSwitcher projectId={projectId} />}
+            help={<HelpMenu />}
             onOpenSearch={openCommandPalette}
-            onOpenDownloadApp={openDownloadApp}
+            onOpenDownloadApp={openAppsModal}
+            settingsHost={WORKSPACE_SETTINGS_RAIL_HOST}
           />
         }
       >
@@ -303,9 +285,6 @@ export function ProjectShell({ projectId, initialSidebarOpen, children }: Projec
         </div>
 
         <SettingsPanel projectId={projectId} />
-
-        {/* Outside the sidebar: on a phone the sidebar sheet unmounts its rows. */}
-        <DownloadModal open={downloadOpen} onOpenChange={setDownloadOpen} />
 
         {/* Drive uploads report here, on every page of the project, so a batch
             started in one folder still shows its progress after the user moves
@@ -369,8 +348,7 @@ const ProjectSheelLayout = ({
   children: React.ReactNode;
 }) => {
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
-  const pathname = usePathname();
-  const { state, isMobile, toggleSidebar, peek, peekEnter, peekLeave } = useSidebar();
+  const { state, isMobile, toggleSidebar, peek, peekEnter, peekLeave, rail } = useSidebar();
   const isExpanded = !isMobile && state === 'expanded';
   // The sidebar hides fully when collapsed (offcanvas everywhere, no icon
   // rail), so a hidden sidebar means no seam border and no way back from the
@@ -404,7 +382,7 @@ const ProjectSheelLayout = ({
           : undefined
       }
       className={cn(
-        'bg-pane relative flex min-h-0 flex-1 flex-col overflow-hidden',
+        'bg-background relative flex min-h-0 flex-1 flex-col overflow-hidden',
         isExpanded && 'border-border border-l',
       )}
       // The sidebar navigates and the toggle below owns the band's corner, so
@@ -412,8 +390,9 @@ const ProjectSheelLayout = ({
       data-kx-titlebar-owner=""
     >
       {/* Collapsed: an invisible strip on the viewport's left edge summons
-          the sidebar as a hover flyout; it self-hides while docked open. */}
-      <SidebarEdgePeek />
+          the sidebar as a hover flyout; it self-hides while docked open. With
+          the icon rail (`sidebar_rail`), the rail's hover does that instead. */}
+      {rail ? null : <SidebarEdgePeek />}
       {/* Some project views start with content instead of a titlebar row. Give
           those views the same native drag band without covering controls on
           views that already own the band. CSS disables this fallback whenever
@@ -432,7 +411,7 @@ const ProjectSheelLayout = ({
       {/* Page headers can share z-50 with this fixed control. Paint the
           control after them so their macOS drag regions cannot take its click. */}
       {children}
-      {desktopShell && !isExpanded && (
+      {desktopShell && !isExpanded && !rail && (
         <Hint
           label={
             peek ? tI18nComplete.raw('textbc44e1fccb68') : tI18nComplete.raw('text45609089ee73')

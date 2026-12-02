@@ -89,7 +89,7 @@ const STATIC_GROUPS: readonly RailGroupDefinition[] = [
         // Preferences now (Marko, 2026-09-03), and a tab named after its own
         // dialog says nothing.
         label: 'Language & shortcuts',
-        description: 'Language, motion and keyboard shortcuts.',
+        description: 'Language and keyboard shortcuts.',
         icon: SlidersHorizontal,
       },
       {

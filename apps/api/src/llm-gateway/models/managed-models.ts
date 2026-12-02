@@ -8,6 +8,7 @@ import {
   isFreeManagedModel,
   setFreeManagedModelsFromOpenRouterBody,
 } from './free-models';
+import { isExplicitOnlyManagedModelId } from './explicit-only';
 
 /**
  * A Dosco managed model: one model Platinum Inference or OpenRouter offers, paid from
@@ -430,25 +431,45 @@ const OPENROUTER_ALIASES: Record<string, string> = {
 };
 
 /**
- * A stored managed id as the gateway should serve it: an alias or retired id becomes the
- * canonical model id.
+ * A model leaving the lineup and the model that replaces it. The old id is
+ * retired once Platinum stops serving it, so either side may ship first: Kimi
+ * keeps working until Platinum drops it, then its picks move to the
+ * replacement. 2026-12-02: Amazon Ergo replaced Kimi K3.1 Pro.
+ */
+const REPLACED_MANAGED_MODELS: Readonly<Record<string, string>> = {
+  'kimi-k3.1-pro': 'ergo-1.0',
+};
+
+/**
+ * A stored managed id as the gateway should serve it: a free alias or an
+ * OpenRouter alias becomes the canonical id; a retired id becomes its
+ * replacement while Platinum serves it, else the automatic choice
+ * (`automaticManagedModel`), never another explicit-only model; anything else
+ * is itself.
  */
 export function canonicalManagedModelId(id: string): string {
   const freeAlias = canonicalFreeManagedModelId(id);
   if (freeAlias) return freeAlias;
   const alias = OPENROUTER_ALIASES[id];
   if (alias) return alias;
-  return RETIRED_MANAGED_MODEL_IDS.has(id) ? (lineup[0]?.id ?? id) : id;
+  if (!isRetiredManagedModelId(id)) return id;
+  return retiredManagedModelReplacement(id) ?? automaticManagedModel(lineup)?.id ?? lineup[0]?.id ?? id;
+}
+
+/** The model that replaced a retired id, while Platinum serves it. */
+export function retiredManagedModelReplacement(id: string): string | undefined {
+  const successor = isRetiredManagedModelId(id) ? REPLACED_MANAGED_MODELS[id] : undefined;
+  return successor && byId.has(successor) ? successor : undefined;
 }
 
 /** In the current lineup, or an alias / retired id stored sessions may still carry. */
 export function isKnownManagedModelId(id: string): boolean {
-  return byId.has(id) || RETIRED_MANAGED_MODEL_IDS.has(id) || id in OPENROUTER_ALIASES || isFreeManagedModel(id);
+  return byId.has(id) || isRetiredManagedModelId(id) || id in OPENROUTER_ALIASES || isFreeManagedModel(id);
 }
 
 /** Explicitly retired — distinct from merely "not currently servable". */
 export function isRetiredManagedModelId(id: string): boolean {
-  return RETIRED_MANAGED_MODEL_IDS.has(id);
+  return RETIRED_MANAGED_MODEL_IDS.has(id) || (Object.hasOwn(REPLACED_MANAGED_MODELS, id) && !byId.has(id));
 }
 
 /** Strip the runtime's `kortix/` provider namespace off a managed ref. */
@@ -456,14 +477,30 @@ function bareManagedId(ref: string): string {
   return ref.startsWith('kortix/') ? ref.slice('kortix/'.length) : ref;
 }
 
+/** The automatic choice when no model is configured: these first, in order, then any other served model. */
+const AUTOMATIC_MANAGED_ORDER = ['deepseek-v4.1-flash', 'glm-5.3-flash'];
+
+/** The served model the platform picks by itself, or undefined when only explicit-only models are served. */
+export function automaticManagedModel(
+  served: readonly ManagedModel[],
+  accept: (model: ManagedModel) => boolean = () => true,
+): ManagedModel | undefined {
+  const usable = served.filter((model) => !isExplicitOnlyManagedModelId(model.id) && accept(model));
+  for (const id of AUTOMATIC_MANAGED_ORDER) {
+    const model = usable.find((candidate) => candidate.id === id);
+    if (model) return model;
+  }
+  return usable[0];
+}
+
 /**
  * The platform default model, guaranteed reachable.
  *
  * `configured` (`LLM_GATEWAY_DEFAULT_MODEL`) is what an operator asked for.
- * Empty, or a managed id Platinum does not serve now: the first served model
- * (Platinum lists in order of preference). A BYOK ref (`provider/model`) is
- * returned untouched: it resolves from a project key, and
- * `degradeUnservableDefault` probes that case per project.
+ * Empty, or a managed id Platinum does not serve now: the automatic choice
+ * (`automaticManagedModel`), never an explicit-only model. A BYOK ref
+ * (`provider/model`) is returned untouched: it resolves from a project key,
+ * and `degradeUnservableDefault` probes that case per project.
  */
 export function resolvePlatformDefaultModelId(
   configured: string,
@@ -473,7 +510,7 @@ export function resolvePlatformDefaultModelId(
   if (trimmed.includes('/') && !trimmed.startsWith('kortix/')) return trimmed;
   const bare = bareManagedId(trimmed);
   if (bare && served.some((model) => model.id === bare)) return trimmed;
-  return served[0]?.id ?? trimmed;
+  return automaticManagedModel(served)?.id ?? trimmed;
 }
 
 export { FREE_MANAGED_MODELS } from './free-models';

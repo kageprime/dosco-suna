@@ -30,7 +30,9 @@ import { composioVisibleToolkits, publicToolkit } from './composio-catalog-searc
 import { connectorIdentity } from './catalog-install';
 import { appNameKey } from './connect-direct-twins';
 import { googleMcpUrl } from './google/host';
+import { kortixAgentMcpUrl } from './kortix-agent/host';
 import { kortixOAuthClients } from './kortix-oauth-clients';
+import { closedRegistrationVendorForMcpUrl } from './oauth2-closed-registration';
 import {
   type ComposioCatalogCard,
   type ConnectorCatalogItem,
@@ -76,8 +78,11 @@ export interface McpApp {
   categories: string[];
   /** The MCP endpoint (Streamable HTTP). */
   url: string;
-  /** `apps/web/public/connector-icons/<slug>.svg` exists. */
-  icon: boolean;
+  /**
+   * `true`: `apps/web/public/connector-icons/<slug>.svg` exists. A string names
+   * another file there: a Kortix-built server's mark (`authenticator`).
+   */
+  icon: boolean | string;
   auth: { kind: 'dcr' } | { kind: 'none' } | KortixClientAuth;
   /**
    * What a sign-in lets agents do, in plain words, written from `auth.scopes`.
@@ -141,11 +146,17 @@ export const MCP_APPS: readonly McpApp[] = [
   { slug: 'vercel', name: 'Vercel', description: 'Projects, deployments and logs.', domain: 'vercel.com', categories: ['developer-tools', 'hosting'], url: 'https://mcp.vercel.com', icon: true, auth: DCR },
   { slug: 'deepwiki', name: 'DeepWiki', description: 'Ask about any public GitHub repository.', domain: 'deepwiki.com', categories: ['developer-tools'], url: 'https://mcp.deepwiki.com/mcp', icon: false, auth: NONE },
   { slug: 'context7', name: 'Context7', description: 'Up-to-date docs for libraries and frameworks.', domain: 'context7.com', categories: ['developer-tools'], url: 'https://mcp.context7.com/mcp', icon: false, auth: NONE },
+  // Kortix's agent-identity servers (./kortix-agent): served in-process, no sign-in;
+  // Kortix mints each account's credential. The URLs never reach the network.
+  {
+    slug: 'kortix_agent_authenticator', name: 'Dosco Agent Authenticator', description: 'An authenticator app for agents, like Google Authenticator: two-factor (2FA, MFA, TOTP) keys, one-time verification codes and recovery codes.', domain: 'authenticator.kortix', categories: ['security'], url: kortixAgentMcpUrl('authenticator'), icon: 'authenticator', auth: NONE,
+    access: 'Store two-factor (TOTP) keys and recovery codes for the sites an agent signs in to, and read their current codes. The keys stay encrypted in Dosco and are never shown.',
+  },
   { slug: 'cloudflare', name: 'Cloudflare', description: 'Accounts, Workers and DNS.', domain: 'cloudflare.com', categories: ['developer-tools', 'hosting'], url: 'https://mcp.cloudflare.com/mcp', icon: true, auth: DCR },
   // Kortix's own Google MCP servers (./google): Composio-compatible tools over
   // Google's REST APIs, served in-process. The URLs never reach the network.
   {
-    slug: 'gmail', name: 'Gmail', description: 'Read, search, send and organize email.', domain: 'gmail.com', categories: ['email'], url: googleMcpUrl('gmail'), icon: true,
+    slug: 'gmail', name: 'Gmail', description: 'Read, search, send and organize email in your inbox.', domain: 'gmail.com', categories: ['email'], url: googleMcpUrl('gmail'), icon: true,
     auth: { ...GOOGLE, scopes: [...GOOGLE_IDENTITY, googleScope('gmail.modify'), googleScope('gmail.settings.basic'), googleScope('contacts.readonly'), googleScope('contacts.other.readonly')] },
     access: 'Read, search, send, label and archive mail, and move it to the trash; change basic mail settings such as filters and the vacation reply; read your contacts; see your name and email address.',
   },
@@ -205,8 +216,13 @@ export const MCP_APPS: readonly McpApp[] = [
 
 export { kortixOAuthClients };
 
-/** An app is usable when it needs no client of Kortix's, or that client is configured. */
+/**
+ * An app is usable when it needs no client of Kortix's, or that client is
+ * configured, and its vendor lets Kortix sign in (Figma registers only MCP
+ * clients it approved: oauth2-closed-registration.ts).
+ */
 export function mcpAppAvailable(app: McpApp, clients = kortixOAuthClients()): boolean {
+  if (closedRegistrationVendorForMcpUrl(app.url)) return false;
   return app.auth.kind !== 'kortix_client' || clients.has(app.auth.client);
 }
 
@@ -303,6 +319,7 @@ export function kortixClientIdentity(
 const POPULAR = ['gmail', 'google_calendar', 'slack', 'github', 'notion', 'linear', 'google_drive', 'hubspot', 'atlassian', 'figma', 'airtable', 'stripe'];
 
 export function mcpAppIcon(app: McpApp): string | null {
+  if (typeof app.icon === 'string') return `/connector-icons/${app.icon}.svg`;
   return app.icon ? `/connector-icons/${app.slug}.svg` : null;
 }
 

@@ -269,7 +269,9 @@ export function freeModelsFromOpenRouterBody(body: unknown): ManagedModel[] {
 }
 
 let currentFreeLineup: readonly ManagedModel[] = FREE_MANAGED_MODELS;
+// replica-local: an index over the catalog every replica builds from the same source.
 let freeById = new Map<string, ManagedModel>();
+// replica-local: an index over the catalog every replica builds from the same source.
 let freeAliasToSlug = new Map<string, string>();
 let freeRevision = 0;
 

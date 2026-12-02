@@ -1,3 +1,4 @@
+import { config } from '../../config';
 import { logger } from '../../lib/logger';
 import type { VolumeWriteCommit } from '../volume-commit';
 import {
@@ -16,12 +17,14 @@ import {
 
 const DRIVES_BUCKET = 'drives';
 let drivesBucketChecked = false;
+// replica-local: the head key of a volume, as this replica last wrote it. A stale
+// head is safe: the read falls back to the object-store listing and a write mints a new one.
 const volumeHeads = new Map<string, string>();
 const FILE_READ_TIMEOUT_MS = 5 * 60_000;
 
 function supabaseOriginAndKey(): { url: string; key: string } | null {
-  const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const url = config.SUPABASE_URL?.trim();
+  const key = config.SUPABASE_SERVICE_ROLE_KEY?.trim();
   return url && key ? { url: url.replace(/\/+$/, ''), key } : null;
 }
 
@@ -50,7 +53,7 @@ function encodeStoragePath(key: string): string {
 async function resolveVolumeHead(volumeName: string): Promise<string> {
   const cached = volumeHeads.get(volumeName);
   if (cached) return cached;
-  if (!process.env.DATABASE_URL) {
+  if (!config.DATABASE_URL) {
     const fallback = 'sb-initial';
     volumeHeads.set(volumeName, fallback);
     return fallback;
@@ -87,7 +90,7 @@ async function bumpVolumeHead(volumeName: string): Promise<string> {
   const now = new Date();
   const head = `sb-${now.getTime()}-${crypto.randomUUID().slice(0, 8)}`;
   volumeHeads.set(volumeName, head);
-  if (!process.env.DATABASE_URL) return head;
+  if (!config.DATABASE_URL) return head;
   try {
     const [{ drives }, { eq }, { db }] = await Promise.all([
       import('@kortix/db'),

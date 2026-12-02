@@ -19,7 +19,6 @@
 
 import type { AgentCapabilityGrant, AgentConfigBlock, ProjectConfigSummary } from '@kortix/sdk';
 import {
-  BookOpenTextIcon,
   CommandIcon,
   CpuIcon,
   CubeIcon,
@@ -39,7 +38,9 @@ import {
   TreeStructureIcon,
   UsersIcon,
   WrenchIcon,
+  LightningIcon,
 } from '@phosphor-icons/react';
+import { useAgentFeedback, useFeatureFlag } from '@kortix/sdk/react';
 import { useState } from 'react';
 
 import { useTranslations as useI18nTranslations } from '../../i18n';
@@ -58,7 +59,7 @@ import {
 import { StatusDot } from '../../primitives/status';
 import { SettingsSectionHeader } from '../../primitives/settings-section-header';
 import { Switch } from '../../primitives/switch';
-import { agentPromotes, AGENT_MODE_LABEL, AGENT_MODES } from '../sections/view/agent-editor-catalog';
+import { agentPromotes, AGENT_MODE_HELP_KEY, AGENT_MODE_LABEL, AGENT_MODES } from '../sections/view/agent-editor-catalog';
 import { EditorSection, EditorSectionStyleProvider, SettingRow } from '../sections/view/agent-editor-primitives';
 import {
   type AgentConfigSectionKey,
@@ -76,7 +77,7 @@ export const SECTION_ICON: Record<AgentConfigSectionKey, Icon> = {
   people: UsersIcon,
   basics: SlidersHorizontalIcon,
   triggers: TimerIcon,
-  skills: BookOpenTextIcon,
+  skills: LightningIcon,
   subagents: TreeStructureIcon,
   commands: CommandIcon,
   extensions: PuzzlePieceIcon,
@@ -400,6 +401,7 @@ function OverviewSettings({
   editor,
   showSpace,
   sourcePath,
+  projectId,
 }: {
   agent: Agent;
   config: ProjectConfigSummary;
@@ -408,8 +410,11 @@ function OverviewSettings({
   /** The Space row: only with spaces on (`chat`, Work in progress). */
   showSpace: boolean;
   sourcePath: string;
+  /** The Reactions row (`channels`): 👍/👎 people left on this agent's replies. */
+  projectId?: string;
 }) {
   const t = useI18nTranslations('agentEditor.tabs');
+  const tTier = useI18nTranslations('agentTiers');
   const behavior = block.behavior ?? {};
   const enabled = block.enabled !== false;
   const shown = !behavior.hidden;
@@ -420,7 +425,7 @@ function OverviewSettings({
   const [addingSpace, setAddingSpace] = useState(false);
   const spaces = config.spaces ?? [];
   const spaceNames = new Set(spaces.map((s) => s.name));
-  const modeLabel = behavior.mode ? AGENT_MODE_LABEL[behavior.mode] : t('modeDefault');
+  const modeLabel = behavior.mode ? AGENT_MODE_LABEL[behavior.mode] : tTier('modeDefault');
   const face = colorFace(behavior.color, t);
   const value = (text: string) => <p className="text-foreground text-sm sm:text-right">{text}</p>;
   return (
@@ -438,7 +443,7 @@ function OverviewSettings({
             )}
           </div>
         </SettingRow>
-        <SettingRow label={t('whoStarts')}>
+        <SettingRow label={t('whoStarts')} help={behavior.mode ? tTier(AGENT_MODE_HELP_KEY[behavior.mode]) : tTier('modeDefaultHelp')}>
           {editor ? (
             <Select
               value={behavior.mode ?? INHERIT}
@@ -454,7 +459,7 @@ function OverviewSettings({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={INHERIT}>{t('modeDefault')}</SelectItem>
+                <SelectItem value={INHERIT}>{tTier('modeDefault')}</SelectItem>
                 {AGENT_MODES.map((mode) => (
                   <SelectItem key={mode} value={mode}>
                     {AGENT_MODE_LABEL[mode]}
@@ -524,6 +529,7 @@ function OverviewSettings({
             </span>
           )}
         </SettingRow>
+        {projectId ? <AgentFeedbackRow projectId={projectId} agentName={agent.name} /> : null}
       </EditorSection>
 
       <EditorSection title={t('source')}>
@@ -541,6 +547,21 @@ function OverviewSettings({
   );
 }
 
+/** Reactions (`channels`): positive and negative reactions on the agent's replies, last 30 days. Nothing while the flag is off. */
+function AgentFeedbackRow({ projectId, agentName }: { projectId: string; agentName: string }) {
+  const t = useI18nTranslations('spaces.reactions');
+  const enabled = useFeatureFlag(projectId, 'channels').enabled;
+  const feedback = useAgentFeedback(projectId, agentName, { enabled });
+  if (!enabled) return null;
+  return (
+    <SettingRow label={t('feedbackLabel')}>
+      <p className="text-muted-foreground text-sm tabular-nums sm:text-right">
+        {feedback.data ? t('feedbackValue', { up: feedback.data.up, down: feedback.data.down, days: feedback.data.days }) : '–'}
+      </p>
+    </SettingRow>
+  );
+}
+
 // ─── The tab ─────────────────────────────────────────────────────────────────
 
 export function AgentOverview({
@@ -554,6 +575,7 @@ export function AgentOverview({
   focusInstructions = false,
   showSpace = false,
   part = 'about',
+  projectId,
 }: {
   agent: Agent;
   config: ProjectConfigSummary;
@@ -570,6 +592,8 @@ export function AgentOverview({
   showSpace?: boolean;
   /** The rail row: Overview (description and instructions) or Basics (properties and source). */
   part?: 'about' | 'basics';
+  /** The project, for the Reactions row (`channels`). */
+  projectId?: string;
 }) {
   const t = useI18nTranslations('agentEditor.tabs');
   const tPage = useI18nTranslations('agentEditor.page');
@@ -586,6 +610,7 @@ export function AgentOverview({
             editor={editor}
             showSpace={showSpace}
             sourcePath={sourcePath}
+            projectId={projectId}
           />
         </div>
       </EditorSectionStyleProvider>

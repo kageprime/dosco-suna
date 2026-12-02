@@ -899,6 +899,22 @@ const catalog = {
         "sidebar_rail": {
           "name": "Sidebar rail",
           "description": "On desktop, a fixed icon rail sits beside the sidebar: Home, Search and More at the top, Help, Customize and the panel toggle at the bottom. More lists every other page, and a pin on a row puts that page on the rail. With the panel collapsed, hovering Home, Spaces or Customize shows the panel on that list."
+        },
+        "chat": {
+          "name": "Slack-style Channels",
+          "description": "Use Slack-style channels and direct messages, where every message starts a thread. Switches the sidebar to the chat layout. Separate from Spaces, which groups sessions, files and tabs."
+        },
+        "config_volume": {
+          "name": "Config volume",
+          "description": "This workspace's config (kortix.yaml, agents/, skills/) lives on one versioned Platinum volume instead of in git. Dosco turns it on, one workspace at a time."
+        },
+        "change_request_automerge": {
+          "name": "Change request auto-merge",
+          "description": "A change request from an agent that holds the permission `project.config.automerge` merges by itself instead of waiting for a review. Dosco turns it on, one workspace at a time."
+        },
+        "agent_authenticator": {
+          "name": "Agent Authenticator",
+          "description": "Agents get their own authenticator app: the Dosco Agent Authenticator connector stores two-factor keys and recovery codes, encrypted in Dosco, and gives the agent one code at a time to sign in to any site that offers an authenticator app."
         }
       },
       "channelsSwitch": {
@@ -1174,7 +1190,11 @@ const catalog = {
       "home": "Home",
       "more": "More",
       "pinTab": "Show tab",
-      "unpinTab": "Hide tab"
+      "unpinTab": "Hide tab",
+      "appsEmpty": "No apps yet",
+      "goalsEmpty": "No goals yet",
+      "searchGoals": "Search goals",
+      "noMatches": "No matches"
     },
     "customize": "Customize",
     "sessions": "Sessions",
@@ -1461,6 +1481,53 @@ const catalog = {
       "newAgentPrompt": "I want a new agent. Ask me what it should own and how we'll know it's done. Then propose it, and when I say yes, add it to kortix.yaml as an agent with every workspace app (connectors: all)."
     }
   },
+  "thread": {
+    "connectors": "Connectors",
+    "connect": "Connect",
+    "seeAllConnectors": "+ See all connectors",
+    "connectConnectors": "Connect connectors",
+    "adaptive": "Adaptive",
+    "adaptiveDescription": "Quick responses with smart context switching",
+    "autonomous": "Autonomous",
+    "autonomousDescription": "Deep work mode for multi-step problem solving",
+    "chat": "Chat",
+    "chatDescription": "Simple back-and-forth conversation",
+    "sampleAnswers": "Sample answers",
+    "samplePrompts": "Sample prompts",
+    "waitingForUserResponse": "Dosco will proceed to work autonomously after you answer.",
+    "taskCompleted": "Task completed",
+    "uploadingFiles": "Uploading {count} file{plural}...",
+    "uploadingFilesOne": "Uploading {count} file...",
+    "uploadingFilesMany": "Uploading {count} files...",
+    "scrollToBottom": "Scroll to bottom",
+    "tools": "Tools",
+    "instructions": "Instructions",
+    "triggers": "Triggers",
+    "agents": "Workers",
+    "superWorker": "Super Worker",
+    "searchWorkers": "Search workers...",
+    "myWorkers": "My Workers",
+    "running": "Running",
+    "minimizeToFloatingPreview": "Minimize to floating preview",
+    "close": "Close",
+    "noActionsYet": "Computer",
+    "workerActionsDescription": "Starting",
+    "emptyActionsDescription": "Worker actions will appear here",
+    "toolIsRunning": "Tool is running",
+    "toolCurrentlyExecuting": "{toolName} is currently executing. Results will appear here when complete.",
+    "thinkingTitle": "Thinking",
+    "thinkingDescription": "Preparing to execute actions...",
+    "rateThisResult": "Rate this result",
+    "feedbackHelpsImprove": "Your feedback helps us improve",
+    "additionalFeedbackOptional": "Additional feedback (optional)",
+    "helpKortixImprove": "Help Dosco improve with the feedback",
+    "submit": "Submit",
+    "submitting": "Submitting...",
+    "feedbackSubmittedSuccess": "Feedback submitted successfully",
+    "feedbackSubmitFailed": "Failed to submit feedback",
+    "workedFor": "Worked for {duration}",
+    "worked": "Worked"
+  },
   "sessionPage": {
     "backToProject": "Back to workspace",
     "delete": "Delete session",
@@ -1641,7 +1708,17 @@ const catalog = {
       "use": "Use",
       "noOneMatches": "No one matches",
       "drive": "Drive",
-      "driveSearchFailed": "Could not search Drive."
+      "driveSearchFailed": "Could not search Drive.",
+      "catFiles": "Files",
+      "catSkills": "Skills",
+      "catSessions": "Sessions",
+      "catAgents": "Agents",
+      "catPeople": "People",
+      "catArtifacts": "Artifacts",
+      "catApps": "Apps",
+      "uploadFiles": "Upload files",
+      "attachOrMention": "Attach or mention",
+      "catReview": "Review"
     },
     "history": {
       "restoreTitle": "Some earlier content could not be restored",
@@ -1662,7 +1739,11 @@ const catalog = {
       "fullTextShow": "Show full text ({size})",
       "fullTextDownload": "Download full text ({size})",
       "fullTextError": "Could not load the full text.",
-      "fullTextRetry": "Try again"
+      "fullTextRetry": "Try again",
+      "modelSwitch": "Switched to {to}",
+      "modelSwitchFrom": "Switched from {from} to {to}",
+      "modelSwitchAgent": "The agent switched to {to}",
+      "modelSwitchAgentFrom": "The agent switched from {from} to {to}"
     },
     "turn": {
       "autoRetried": "Dosco automatically retried the model {count, plural, one {once} other {# times}} before this failure.",
@@ -1680,7 +1761,10 @@ const catalog = {
       "retry": "Retry",
       "resume": "Resume",
       "agentIsWorking": "{agent} is working",
-      "needsYouOn": "Needs you: {header}"
+      "needsYouOn": "Needs you: {header}",
+      "seeAllSources": "See all",
+      "sources": "{count, plural, one {# source} other {# sources}}",
+      "sourcesTitle": "Sources"
     },
     "panel": {
       "outputNew": "New",
@@ -1823,7 +1907,8 @@ const catalog = {
     "hintCompact": "Ask to compact the session when it gets long",
     "myKortixRoutes": "Routes each task to the right agent",
     "chatInputReset": "Reset",
-    "queuedDisconnected": "This session lost its connection to Dosco. Start a new session to continue."
+    "queuedDisconnected": "This session lost its connection to Dosco. Start a new session to continue.",
+    "scrollToBottom": "Scroll to bottom"
   },
   "auth": {
     "haveReferralCode": "Have a referral code?",
@@ -2338,7 +2423,9 @@ const catalog = {
       "automation_recovered": "Recovery alert",
       "capture_device_down": "Capture computer stopped",
       "capture_device_recovered": "Capture computer recording again",
-      "mention": "Mentions"
+      "mention": "Mentions",
+      "channel_failed": "Channel failing",
+      "channel_recovered": "Channel working again"
     },
     "kindDescription": {
       "turn_done": "A turn ends.",
@@ -2350,7 +2437,9 @@ const catalog = {
       "automation_recovered": "A failing trigger or loop works again.",
       "capture_device_down": "A Capture computer is not recording. Sent to people who manage Capture.",
       "capture_device_recovered": "A Capture computer that stopped records again.",
-      "mention": "Someone else mentions you or adds you to an item on the calendar."
+      "mention": "Someone else mentions you or adds you to an item on the calendar.",
+      "channel_failed": "An email inbox or a chat app starts no session from its messages. Sent to people who manage the workspace.",
+      "channel_recovered": "A failing channel starts sessions again."
     },
     "inbox": {
       "title": "Inbox",
@@ -2380,7 +2469,8 @@ const catalog = {
       "openSession": "Open session",
       "openReminders": "Open loops",
       "openTriggers": "Open triggers",
-      "openConversation": "Open conversation"
+      "openConversation": "Open conversation",
+      "openChannels": "Open channels"
     },
     "session": {
       "mute": "Mute notifications",
@@ -6401,7 +6491,8 @@ const catalog = {
       "textccf59f978ef6": "No connector events here yet",
       "text82cbc4a4def0": "Connector events are not set up on this deployment, so no connector can send them yet.",
       "text458ceb31019b": "Connector event triggers",
-      "text27ca9df9dbaa": "Connector event triggers are off"
+      "text27ca9df9dbaa": "Connector event triggers are off",
+      "textc608981d8d68": "Marketplace"
     },
     "publicShareConfirm": {
       "title": "Create a public link?",
@@ -6626,6 +6717,9 @@ const catalog = {
       "cancel": "Cancel",
       "reviews": "Reviews",
       "questions": "Questions"
+    },
+    "secretIntakeProvider": {
+      "delivery": "Delivery: model provider key — saved in Models → Providers for this workspace. Only the Dosco model gateway uses it; it never enters a sandbox."
     }
   },
   "commandPalette": {
@@ -6643,7 +6737,12 @@ const catalog = {
     "copyFailed": "Could not copy to the clipboard",
     "threads": "Threads",
     "recentThreads": "Recent threads",
-    "searchChannels": "Search channels, threads, commands..."
+    "searchChannels": "Search channels, threads, commands...",
+    "searchAppearance": "Search themes...",
+    "themesHeading": "Themes",
+    "wallpapersHeading": "Wallpapers",
+    "appearanceSettings": "Appearance settings",
+    "searchWallpapers": "Search wallpapers..."
   },
   "customProvider": {
     "intro": "Endpoints the catalogue does not carry.",
@@ -7336,7 +7435,10 @@ const catalog = {
     "otherWaysLead": "Other ways:",
     "typeFilterKortix": "Dosco",
     "scopeAll": "All",
-    "scopeAdded": "Added"
+    "scopeAdded": "Added",
+    "selectNamed": "Select {name}",
+    "deliveryEmailFailed": "{count, plural, one {An email failed {time}} other {# emails failed, the last {time}}}",
+    "deliveryMessageFailed": "{count, plural, one {A message failed {time}} other {# messages failed, the last {time}}}"
   },
   "connectMcp": {
     "title": "Connect Dosco over MCP",
@@ -8185,6 +8287,7 @@ const catalog = {
     "sessions": "Sessions",
     "you": "You",
     "anotherMember": "A teammate",
+    "newGoal": "New goal",
     "paused": "Paused",
     "criteriaMet": "{met} of {total} done criteria met",
     "state": {
@@ -8541,7 +8644,17 @@ const catalog = {
       "models": "Models",
       "tabCapabilities": "Capabilities",
       "spaceHelp": "The channel this agent works in: a slug like engineering or sales. Empty: Workspace-wide.",
-      "spacePlaceholder": "e.g. engineering"
+      "spacePlaceholder": "e.g. engineering",
+      "network": "Network",
+      "networkOpen": "Open internet.",
+      "networkOnly": "Only {hosts}. Dosco stays reachable.",
+      "networkNone": "No internet. Dosco stays reachable.",
+      "networkExcept": "The internet except {ranges}.",
+      "networkHelp": "Set in kortix.yaml under environments.{name}.network. Enforced outside the sandbox.",
+      "environmentStale": "Not declared in kortix.yaml: a template made in the dashboard, or an environment that was removed.",
+      "environmentKortixImage": "Dosco image",
+      "environmentKortixImageHelp": "Open internet, no repos and no setup.",
+      "environmentOwnImage": "Own image"
     },
     "myKortix": {
       "allowed": "Allowed",
@@ -8822,7 +8935,9 @@ const catalog = {
     "linkCopyFailed": "Could not copy the link. Select it in the field and copy it.",
     "shareDropsPeople": "{count, plural, one {Saving removes the person you added. Only Private keeps a list of people.} other {Saving removes the # people you added. Only Private keeps a list of people.}}",
     "askAgentHistoryError": "Could not load earlier chats.",
-    "embedUnavailable": "This link has no preview, so it stays a link."
+    "embedUnavailable": "This link has no preview, so it stays a link.",
+    "typeApp": "App",
+    "appsLoadFailed": "Could not load Apps"
   },
   "emailConnect": {
     "homeTitle": "Where the inbox lives",
@@ -9726,6 +9841,32 @@ const catalog = {
         "appsFailed": "Could not change the agent's apps.",
         "role": "Role"
       }
+    },
+    "reactions": {
+      "add": "Add reaction",
+      "more": "More",
+      "reactWith": "React with {emoji}",
+      "toggle": "{emoji} reaction, {count}",
+      "reactedBy": "{names} reacted {emoji}",
+      "you": "You",
+      "member": "A member",
+      "reactFailed": "The reaction was not saved",
+      "answerGroup": "Answer: {header}",
+      "answering": "Answering {option}",
+      "voting": "Voting {option}",
+      "undo": "Undo",
+      "votes": "{votes}/{quorum}",
+      "voted": "Vote counted: {votes} of {quorum}",
+      "voteCounted": "Vote counted",
+      "alreadyAnswered": "Someone answered this first",
+      "notAllowed": "Only the person who started this thread or a workspace manager can answer",
+      "answerFailed": "The answer was not sent. Answer in the thread.",
+      "answeredBy": "{name} answered {option}",
+      "feedbackLabel": "Reactions",
+      "feedbackValue": "{up} positive · {down} negative, last {days} days",
+      "answerWith": "Answer {answer}",
+      "yes": "Yes",
+      "no": "No"
     }
   },
   "imageGen": {
@@ -9776,7 +9917,10 @@ const catalog = {
       "desktopRunning": "You are using it.",
       "download": "Download",
       "manageLabel": "Manage this computer",
-      "connectLabel": "Connect this computer"
+      "connectLabel": "Connect this computer",
+      "phone": "Phone app",
+      "phoneDescription": "Dosco on iPhone, iPad and Android.",
+      "getPhoneApp": "Get the app"
     },
     "developers": {
       "title": "Developers",
@@ -9789,7 +9933,8 @@ const catalog = {
       "connect": "Connect",
       "connectLabel": "Connect MCP",
       "copyFailed": "Could not copy the command. Try again."
-    }
+    },
+    "allDownloads": "All downloads"
   },
   "sessionDesktop": {
     "title": "Desktop",
@@ -11039,7 +11184,50 @@ const catalog = {
     "sortCreated": "Date created",
     "yourSpaces": "Your spaces",
     "sharedWithYou": "Shared with you",
-    "sharedShort": "Shared"
+    "sharedShort": "Shared",
+    "settings": {
+      "title": "Space settings",
+      "open": "Space settings",
+      "navGeneral": "General",
+      "navMembers": "Members",
+      "navFiles": "Files",
+      "navMemory": "Memory",
+      "membersDescription": "People who can see this space and every session in it.",
+      "memoryDescription": "Every session in this space reads these pages. Agents save what the next session needs here.",
+      "nameLabel": "Name",
+      "nameRequired": "Name is required",
+      "descriptionLabel": "Description",
+      "descriptionHint": "What the space is for. It shows on the space page, and every session reads it.",
+      "instructionsLabel": "Instructions",
+      "instructionsHint": "Explain how agents should work in this space. Every session in it follows them.",
+      "instructionsPlaceholder": "Answer in German. Save drafts in /drives/space/drafts. Ask before you email a client.",
+      "characters": "{count} / {max}",
+      "clear": "Reset",
+      "save": "Save",
+      "saved": "Settings saved",
+      "deleteLabel": "Delete space",
+      "deleteAction": "Delete…",
+      "discardTitle": "Discard unsaved changes?",
+      "discardDescription": "Your edits to this space's settings are not saved.",
+      "discard": "Discard",
+      "instructionsReadOnly": "Only the space's creator or a workspace admin can change its instructions.",
+      "instructionsEmpty": "No instructions",
+      "memoryLabel": "Something every session here should know",
+      "memoryPlaceholder": "A decision, a preference, or a fact every session here should know…",
+      "memoryEmpty": "No pages yet. Agents add them as they work.",
+      "unsaved": "Unsaved changes",
+      "deleteHint": "Its sessions stay and leave the space.",
+      "descriptionPlaceholder": "What this space is for",
+      "memoryAuto": "Update automatically",
+      "memoryUpdatedAgo": "Updated {time}",
+      "memoryNeverUpdated": "Not updated yet",
+      "memoryUpdateNow": "Update now",
+      "memoryUpdateHint": "Save what recent sessions in this space decided and learned",
+      "memoryUpdated": "{count, plural, one {Memory updated: # page} other {Memory updated: # pages}}",
+      "memoryUpToDate": "Memory is up to date",
+      "memoryUpdateFailed": "Could not update memory",
+      "memoryAutoFailed": "Could not change automatic updates"
+    }
   },
   "sessionShare": {
     "addPlaceholder": "Add people or groups by name or email…",
@@ -11051,6 +11239,36 @@ const catalog = {
     "remove": "Remove",
     "share": "Share",
     "notMember": "Share a session only with members of this workspace."
+  },
+  "appsList": {
+    "search": "Search Apps",
+    "noMatch": "No App matches",
+    "create": "Create app",
+    "viewLabel": "View",
+    "viewGrid": "Grid",
+    "viewList": "List",
+    "columnName": "Name",
+    "columnStatus": "Status",
+    "columnUpdated": "Updated",
+    "tabsLabel": "Kinds",
+    "tabs": {
+      "all": "All",
+      "app": "Apps",
+      "slides": "Slides",
+      "sheet": "Sheets",
+      "doc": "Docs",
+      "pdf": "PDFs",
+      "page": "Pages"
+    },
+    "kind": {
+      "app": "App",
+      "slides": "Slides",
+      "sheet": "Sheet",
+      "doc": "Doc",
+      "pdf": "PDF",
+      "page": "Page"
+    },
+    "columnKind": "Kind"
   },
   "questionPrompt": {
     "submitFailed": "Could not submit answers. Your answers are saved here. Try again.",
@@ -11067,7 +11285,126 @@ const catalog = {
     "askClarification": "Ask for clarification",
     "clarificationFailed": "Could not send clarification. Try again.",
     "discussionLabel": "Discuss the question without answering it",
-    "sendClarification": "Send clarification"
+    "sendClarification": "Send clarification",
+    "position": "{current} of {total}",
+    "minimize": "Minimize question",
+    "expand": "Show question",
+    "clarifyPlaceholder": "Have a question? Ask for clarification"
+  },
+  "workspaceOnboarding": {
+    "setup": {
+      "title": "Set up your selected apps",
+      "description": "Connect only the apps you chose. Go back to change your selection, or continue and connect later."
+    },
+    "progress": "Step {current} of {total}",
+    "back": "Back",
+    "continue": "Continue",
+    "skip": "Skip for now",
+    "tryAgain": "Try again",
+    "connected": "Connected",
+    "profile": {
+      "title": "Tell Dosco about your team",
+      "description": "Your answers give the agents context from the first message. Every field is optional.",
+      "useCase": "What will you use Dosco for?",
+      "useCaseNote": "Tell us in a few words",
+      "size": "Team size",
+      "sizeOption": "{size} people",
+      "domain": "Company website",
+      "saveFailed": "Your answers were not saved. {reason}",
+      "domainPlaceholder": "acme.com"
+    },
+    "useCases": {
+      "founder": "Running a company",
+      "engineering": "Engineering",
+      "product_design": "Product and design",
+      "sales": "Sales",
+      "marketing": "Marketing",
+      "support": "Customer support",
+      "finance_ops": "Finance and operations",
+      "hr_recruiting": "People and hiring",
+      "other": "Something else"
+    },
+    "model": {
+      "title": "Connect a model",
+      "description": "Agents need a model to run. Use your ChatGPT or Claude subscription, or any provider with your own key.",
+      "ready": "{count, plural, one {# model ready} other {# models ready}}",
+      "addKey": "Add provider key",
+      "readFailed": "The model list could not be read."
+    },
+    "apps": {
+      "title": "Bring your tools",
+      "description": "Connect the apps your team works in. Connector credentials are brokered server-side and never enter the machine.",
+      "slackMeta": "Mention Dosco in a channel with a task",
+      "addSlack": "Add to Slack",
+      "connect": "Connect",
+      "connectName": "Connect {name}",
+      "meta": {
+        "github": "Repositories, issues and pull requests",
+        "gmail": "Read and draft email",
+        "googlecalendar": "Meetings and availability",
+        "notion": "Docs and wikis",
+        "linear": "Issues and projects"
+      },
+      "more": "3,000+ apps in a click.",
+      "browse": "Browse all apps",
+      "readFailed": "The workspace's apps could not be read.",
+      "search": "Find an app to connect",
+      "noResults": "No matching apps here. Try another name.",
+      "loading": "Loading apps…",
+      "loadMore": "Show more apps"
+    },
+    "finish": {
+      "title": "Review and open your workspace",
+      "description": "This is what the agents start with. Anything not connected can be added later.",
+      "cta": "Open workspace",
+      "failed": "Setup could not be finished. {reason}",
+      "profileSaved": "Team profile saved",
+      "profileSkipped": "Team profile skipped",
+      "modelMissing": "No model connected",
+      "appsConnected": "{count, plural, one {# app connected} other {# apps connected}}",
+      "appsSkipped": "No apps connected",
+      "modelWarning": "Sessions cannot run until a model is connected. The first chat offers to connect one."
+    },
+    "art": {
+      "workspace": "Your Dosco workspace",
+      "shared": "Shared agents, skills and memory",
+      "changeRequest": "change request"
+    }
+  },
+  "schedulingPause": {
+    "title": "Triggers are paused",
+    "bodyReminder": "This reminder is saved, but it won't run until triggers in this workspace resume.",
+    "bodyTrigger": "This trigger is saved, but it won't run until triggers in this workspace resume.",
+    "bodyMany": "These schedules are saved, but they won't run until triggers in this workspace resume.",
+    "askManager": "Anyone who manages this workspace can resume them.",
+    "askOwner": "An owner or admin can resume them.",
+    "resume": "Resume all triggers",
+    "runThisOne": "Run just this one",
+    "runThese": "Run just these",
+    "viewTriggers": "View triggers",
+    "exempt": "Runs while triggers are paused",
+    "confirmTitle": "Resume all triggers?",
+    "confirmDescription": "Triggers paused for this workspace start running again. Triggers you paused one by one stay paused. A schedule missed while paused runs once.",
+    "confirmAction": "Resume all",
+    "resumedToast": "Triggers resumed",
+    "resumeFailed": "Could not resume triggers. Try again.",
+    "exemptFailed": "Could not let this one run. Try again."
+  },
+  "configureComposer": {
+    "title": "New chat",
+    "description": "Edit the request, then send it. Nothing is sent or changed until you press Send."
+  },
+  "agentTiers": {
+    "primaryTitle": "Primary",
+    "primaryHint": "In everyone’s sidebar and composer. People talk to them.",
+    "primaryTooMany": "{count} primary agents. The sidebar works best with 7 or fewer.",
+    "backgroundTitle": "Background",
+    "backgroundHint": "Triggers, channels and other agents start these. Search the composer, or open one, to start a session.",
+    "modeDefault": "Background (no mode)",
+    "modeDefaultHelp": "No mode means Background: out of the sidebar. Choose Primary to put it there.",
+    "modeHelpPrimary": "People talk to it: it is in the sidebar and the composer. Other agents cannot call it.",
+    "modeHelpBackground": "Triggers, channels and other agents start it. It stays out of the sidebar.",
+    "modeHelpSubagent": "Other agents call it. It never shows in the session picker."
   }
 };
 

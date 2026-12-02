@@ -2013,8 +2013,18 @@ export const projectSessionGroups = kortixSchema.table(
     name: text('name').notNull(),
     /** What the space is for, at most 2000 characters (the API checks it). Every session of the space reads it at turn start. */
     description: text('description'),
+    /** What every session of the space must follow there, at most 8000 characters (check below). Members write it; every session of the space reads it at turn start. */
+    instructions: text('instructions'),
     /** `private` | `project` (check below). */
     visibility: text('visibility').default('private').notNull(),
+    /** The leader job (`worker/jobs/space-memory.ts`) files durable facts from the space's idle sessions into its memory. On by default; a manager turns it off. */
+    memoryAutoUpdate: boolean('memory_auto_update').default(true).notNull(),
+    /** When an update (the job or `POST …/memory/update`) last wrote a page into the space memory; null before the first. */
+    memoryUpdatedAt: timestamp('memory_updated_at', { withTimezone: true }),
+    /** A memory update of the space runs until this time (one at a time across every API process); null or past: none runs. */
+    memoryUpdateLeaseUntil: timestamp('memory_update_lease_until', { withTimezone: true }),
+    /** After a failed automatic update the job leaves the space alone until this time; a person's update ignores it. */
+    memoryUpdateRetryAt: timestamp('memory_update_retry_at', { withTimezone: true }),
     /** The tabs after Sessions, in order (at most 20): a channel's tab shape (`ProjectSpaceTabRecord`, kinds file|folder|artifact|app|link). */
     tabs: jsonb('tabs').$type<ProjectSpaceTabRecord[]>().default(sql`'[]'::jsonb`).notNull(),
     /** `{ emoji }` or `{ glyph: { name, color } }` (the API checks it); null: clients draw the icon `suggestSpaceIcon` gives the name. */
@@ -2028,6 +2038,7 @@ export const projectSessionGroups = kortixSchema.table(
     check('project_session_groups_name_check', sql`char_length(${table.name}) between 1 and 80`),
     check('project_session_groups_position_check', sql`${table.position} >= 0`),
     check('project_session_groups_visibility_check', sql`${table.visibility} in ('private', 'project')`),
+    check('project_session_groups_instructions_check', sql`char_length(${table.instructions}) <= 8000`),
     uniqueIndex('uniq_project_session_groups_name').on(table.projectId, sql`lower(${table.name})`),
     index('idx_project_session_groups_project').on(table.projectId, table.position),
   ],
@@ -2662,6 +2673,11 @@ export const projectTriggerRuntime = kortixSchema.table(
     autoPausedAt: timestamp('auto_paused_at', { withTimezone: true }),
     autoPausedReason: text('auto_paused_reason'),
     autoPauseResumedAt: timestamp('auto_pause_resumed_at', { withTimezone: true }),
+    // "Run just this one": set while this schedule fires although its project
+    // or account pauses every trigger. A person sets it (never an agent), with
+    // the right that lifts each pause in effect. Kept until the row is removed.
+    pauseExemptAt: timestamp('pause_exempt_at', { withTimezone: true }),
+    pauseExemptBy: uuid('pause_exempt_by'),
     // The channel or DM (`project_spaces`) this trigger's runs post to as
     // threads (`chat` flag). Account-local like the access policy,
     // so not in the manifest. null = no space: the run lands in `#general`.
@@ -3172,6 +3188,38 @@ export const chatChannelBindings = kortixSchema.table(
       table.channelId,
     ),
     index('idx_chat_channel_bindings_project').on(table.projectId),
+  ],
+);
+
+// Delivery health of one channel install (a Slack team, an email inbox, a
+// Telegram bot…): the outcome of the last message it tried to turn into a
+// session turn. `failing_since` is the edge of a failure streak: the first
+// failure sets it with `WHERE failing_since IS NULL`, so replicas raise one
+// alert; the next success clears it (channels/core/delivery-health.ts). Only
+// the API reads it (RLS on, no policy).
+export const chatDeliveryHealth = kortixSchema.table(
+  'chat_delivery_health',
+  {
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    platform: varchar('platform', { length: 32 }).notNull(),
+    /** The install's platform id: a Slack team, an email inbox id, a bot id. */
+    platformTeamId: varchar('workspace_id', { length: 128 }).notNull(),
+    /** Start of the open failure streak; null while delivery works. */
+    failingSince: timestamp('failing_since', { withTimezone: true }),
+    /** Messages that failed in the open streak. */
+    failureCount: integer('failure_count').default(0).notNull(),
+    lastFailureAt: timestamp('last_failure_at', { withTimezone: true }),
+    /** The refusal's code (`CONNECTOR_NOT_ASSIGNED`, `no_model_available`…), when it had one. */
+    lastFailureCode: varchar('last_failure_code', { length: 128 }),
+    /** What went wrong, in words an admin can act on. At most 1,000 characters. */
+    lastFailureMessage: text('last_failure_message'),
+    lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.platform, table.platformTeamId] }),
   ],
 );
 
@@ -4358,6 +4406,12 @@ export interface AgentGrant {
    *  not define blocks that connector (`policy_set_missing`). Read through
    *  `agentPolicySet` (apps/api iam/agent-scope.ts). JSON only, no column. */
   policySets?: Record<string, string>;
+  /** The agents `agents.<a>.subagents` names as an explicit list. A session
+   *  with no person behind it (a trigger run) may start a separate session of
+   *  each (apps/api iam/agent-principal.ts `agentDelegationAllowed`). ABSENT =
+   *  none: `all`, `{ exclude }`, and grants minted before this field existed
+   *  name no agent, so they start only their own agent. */
+  subagents?: string[];
   /**
    * PROVENANCE — which manifest this grant was derived from. Stamped by the
    * resolver (`projects/lib/secret-grant.ts`) and read by the re-mint policy
@@ -5801,6 +5855,46 @@ export const sessionPendingQuestions = kortixSchema.table(
     index('session_pending_questions_open_idx')
       .on(table.sessionId)
       .where(sql`answered_at IS NULL`),
+  ],
+);
+
+/**
+ * A person's emoji reaction on one message of a channel thread (flag
+ * `channels`). `message_key` names the message inside the thread: `root` (the
+ * opening message), `reply:<message id>` (an agent reply) or
+ * `question:<pending question id>` (an agent question). A reaction on an open
+ * question can answer it (api projects/message-reactions/service.ts). Only
+ * the API reads this table (RLS on, no policy).
+ */
+export const sessionMessageReactions = kortixSchema.table(
+  'session_message_reactions',
+  {
+    reactionId: uuid('reaction_id').primaryKey().defaultRandom(),
+    accountId: uuid('account_id').notNull(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => projectSessions.sessionId, { onDelete: 'cascade' }),
+    messageKey: text('message_key').notNull(),
+    userId: uuid('user_id').notNull(),
+    emoji: text('emoji').notNull(),
+    /** The pending question this reaction answered or voted on. Null: a plain reaction. */
+    questionId: uuid('question_id'),
+    /** The option of `question_id` this reaction picked (an answer, or a vote toward a quorum). */
+    optionLabel: text('option_label'),
+    /** When the agent was told about it in a turn's context. Null: not told yet. */
+    contextDeliveredAt: timestamp('context_delivered_at', { withTimezone: true, mode: 'string' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [
+    check('session_message_reactions_message_key_check', sql`char_length(${table.messageKey}) between 1 and 128`),
+    check('session_message_reactions_emoji_check', sql`char_length(${table.emoji}) between 1 and 32`),
+    // One reaction per person, message and emoji: a second add is a no-op.
+    uniqueIndex('session_message_reactions_uniq').on(table.sessionId, table.messageKey, table.userId, table.emoji),
+    // The feedback count reads one project's newest reactions.
+    index('idx_session_message_reactions_project').on(table.projectId, table.createdAt.desc()),
   ],
 );
 
@@ -9660,6 +9754,28 @@ export const platinumVolumeDeletions = kortixSchema.table('platinum_volume_delet
   index('idx_platinum_volume_deletions_due').on(table.notBefore),
 ]);
 
+/**
+ * The config volume of a workspace: one Platinum block volume that holds the
+ * workspace's config, each save a version (apps/api/src/projects/config-volume).
+ * - `volume_id`: Platinum's volume id (`vol_…`); every call addresses it by id.
+ *   Unique: one volume belongs to one workspace.
+ * - `head_version_id`: the version the API serves; null until the first save.
+ *   Platinum's head is the truth it follows.
+ * - `region`: the Platinum region of the volume; null = the home region.
+ * A delete of the row on any path (the workspace, its account, a cascade)
+ * queues the volume in `platinum_volume_deletions` through the SQL trigger
+ * `config_volumes_queue_volume_deletion`. The R2a workspace twin is
+ * SQL-managed: config_volumes_project_id_workspaces_fk is NO ACTION,
+ * DEFERRABLE INITIALLY DEFERRED (not expressible in Drizzle).
+ */
+export const configVolumes = kortixSchema.table('config_volumes', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.projectId, { onDelete: 'cascade' }),
+  volumeId: text('volume_id').notNull().unique('config_volumes_volume_id_key'),
+  headVersionId: text('head_version_id'),
+  region: text('region'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}).enableRLS();
+
 // Session sandboxes whose folder access narrowed but whose mounts could not be
 // brought in line yet (a hot detach the provider refused or never answered).
 // While a row is here the sync routes authorize that sandbox against what it
@@ -9725,7 +9841,7 @@ export const notifications = kortixSchema.table('notifications', {
   index('idx_notifications_artifact').on(table.artifactId).where(sql`${table.artifactId} IS NOT NULL`),
   index('idx_notifications_artifact_thread').on(table.artifactThreadId).where(sql`${table.artifactThreadId} IS NOT NULL`),
   index('idx_notifications_created').on(table.createdAt),
-  check('notifications_kind', sql`${table.kind} IN ('turn_done', 'turn_error', 'question', 'permission', 'shared', 'automation_failed', 'automation_recovered', 'capture_device_down', 'capture_device_recovered', 'mention', 'message', 'artifact_comment')`), // 'message': retired with Rooms; old rows age out
+  check('notifications_kind', sql`${table.kind} IN ('turn_done', 'turn_error', 'question', 'permission', 'shared', 'automation_failed', 'automation_recovered', 'capture_device_down', 'capture_device_recovered', 'mention', 'message', 'artifact_comment', 'channel_failed', 'channel_recovered')`), // 'message': retired with Rooms; old rows age out
 ]);
 
 /** One record per user: partial overrides of the default notification preferences. */
@@ -10140,6 +10256,8 @@ export const artifacts = kortixSchema.table('artifacts', {
   title: text('title').notNull(),
   description: text('description'),
   type: varchar('type', { length: 16 }).notNull(),
+  /** What the artifact is for the gallery: slides, sheet, doc, pdf or page. Null: derived from type and entry (`resolveArtifactKind`). */
+  kind: varchar('kind', { length: 16 }),
   visibility: varchar('visibility', { length: 16 }).default('private').notNull(),
   sharedWithUserIds: uuid('shared_with_user_ids').array().default(sql`'{}'::uuid[]`).notNull(),
   pinnedByUserIds: uuid('pinned_by_user_ids').array().default(sql`'{}'::uuid[]`).notNull(),
@@ -10158,6 +10276,7 @@ export const artifacts = kortixSchema.table('artifacts', {
   index('idx_artifacts_project_updated').on(table.projectId, table.updatedAt),
   uniqueIndex('idx_artifacts_drive_path').on(table.driveId, table.root, table.entry),
   check('artifacts_type_check', sql`${table.type} in ('doc', 'html')`),
+  check('artifacts_kind_check', sql`${table.kind} is null or ${table.kind} in ('slides', 'sheet', 'doc', 'pdf', 'page')`),
   check('artifacts_visibility_check', sql`${table.visibility} in ('private', 'project', 'public')`),
 ]);
 

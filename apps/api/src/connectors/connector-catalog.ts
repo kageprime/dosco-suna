@@ -9,6 +9,7 @@ import {
 import { logger } from '../lib/logger';
 import oneClickMcp from './one-click-mcp.json';
 import verifiedMcpUrls from './mcp-urls.json';
+import { closedRegistrationVendorForMcpUrl } from './oauth2-closed-registration';
 
 /** MCP endpoints a client connects to with the URL alone, from the last
  *  `scripts/probe-one-click-mcp.ts` run. */
@@ -221,6 +222,8 @@ function normalizeItem(value: unknown): ConnectorCatalogItem | null {
   const domain = nullableString(raw.domain);
   if (!id || !slug || !name || !domain) return null;
   const connectUrl = kind === 'mcp' ? (httpsUrl(raw.connectUrl) ?? VERIFIED_MCP_URLS[domain] ?? null) : null;
+  // Its vendor refuses Kortix's sign-in (oauth2-closed-registration.ts): not installable.
+  if (closedRegistrationVendorForMcpUrl(connectUrl)) return null;
   return {
     id,
     kind,
@@ -433,18 +436,20 @@ function onePerApp(items: ConnectorCatalogItem[]): ConnectorCatalogItem[] {
 }
 
 /**
- * Search results by how well the NAME matches: exact, then prefix, then the
- * domain, then any other field. Stable inside each tier, so the index order
- * (popularity) breaks ties.
+ * Search results by how well the NAME matches: exact, then the name or an exact
+ * category ("email" finds Gmail), then the domain, then any other field. Stable
+ * inside each tier, so the index order (popularity) breaks ties: without the
+ * category tier, "email" listed SendGrid and Emailable and never Gmail, and My
+ * Kortix told a person there was no inbox app (QualiLoop Core run 9).
  */
 function rankByName(items: ConnectorCatalogItem[], query: string): ConnectorCatalogItem[] {
   const tier = (item: ConnectorCatalogItem) => {
     const name = item.name.toLowerCase();
     if (name === query) return 0;
-    if (name.startsWith(query)) return 1;
+    if (name.startsWith(query) || name.includes(query)) return 1;
+    if (item.categories.some((category) => category.toLowerCase() === query)) return 1;
     if (item.domain.toLowerCase().startsWith(query)) return 2;
-    if (name.includes(query)) return 3;
-    return 4;
+    return 3;
   };
   return items
     .map((item, index) => ({ item, index, rank: tier(item) }))
@@ -546,7 +551,8 @@ export function createConnectorCatalog(options: CatalogOptions = {}) {
         const variants = body.surfaces
           .map(normalizeSurface)
           .filter((variant): variant is ConnectorSurfaceVariant => variant !== null)
-          .map((variant) => withVerifiedMcpUrl(variant, domain));
+          .map((variant) => withVerifiedMcpUrl(variant, domain))
+          .filter((variant) => !(variant.kind === 'mcp' && closedRegistrationVendorForMcpUrl(variant.url)));
         surfaceCache.set(domain, { value: variants, at: now() });
         return variants;
       } catch (error) {

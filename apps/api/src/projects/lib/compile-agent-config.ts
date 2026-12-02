@@ -18,11 +18,11 @@ import { z } from '@hono/zod-openapi';
 import type { CompiledAgent, CompiledAgentSet } from '@kortix/api-contract/runtime-relay';
 import { orderPermissionRules } from '@kortix/api-contract/permission-rules';
 import {
+  frontmatterBody,
   safeAgentFile,
   manifestCandidatePaths,
   HARNESS_TOOL_NAMES,
   safeToolFile,
-  splitFrontmatter,
   TOOL_NAME_RE,
   usableManifest,
   validateManifest,
@@ -46,6 +46,8 @@ import {
   AGENT_RUN_TIMEOUT_DEFAULT_SECONDS,
   AGENT_RUN_TIMEOUT_MAX_SECONDS,
   parseDurationSeconds,
+  type EnvironmentV3,
+  resolveAgentEnvironment,
 } from '@kortix/manifest-schema';
 import {
   isRepoFileNotFoundError,
@@ -292,13 +294,23 @@ function promptText(files: Record<string, string>, path: string, where: string, 
   return null;
 }
 
-/** The declared agents `name` may start as subagents: enabled, mode `subagent` or `all`, not itself. */
-function subagentUniverse(blocks: Record<string, AgentBlockV3>, name: string): string[] {
+/** The declared agents any agent may start as subagents: enabled, mode `subagent` or `all`. */
+function subagentPool(blocks: Record<string, AgentBlockV3>): string[] {
   return Object.entries(blocks)
-    .filter(([other, block]) => other !== name && block.enabled !== false && (block.mode ?? 'all') !== 'primary')
-    .map(([other]) => other);
+    .filter(([, block]) => block.enabled !== false && (block.mode ?? 'all') !== 'primary')
+    .map(([name]) => name);
 }
 
+/**
+ * The subagents `name` may start. `all` and `{ exclude }` select from `pool`
+ * without `name` itself; a list is taken as written. One pass over the grant,
+ * so the compile's cost grows with what it writes, never with agents × agents
+ * for a short list.
+ */
+function grantedSubagents(value: unknown, pool: string[], name: string): string[] {
+  const granted = grantedNames(value, pool);
+  return Array.isArray(value) && !isEveryGrant(value) ? granted : granted.filter((other) => other !== name);
+}
 
 function compileManifest(
   manifest: Record<string, unknown>,
@@ -312,6 +324,9 @@ function compileManifest(
   const commands = mapOf<CommandV3>(m.commands);
   const extensions = mapOf<ExtensionV3>(m.extensions);
   const skillNames = [...KORTIX_SKILL_NAMES, ...Object.keys(skills)];
+  const commandNames = Object.keys(commands);
+  const extensionNames = Object.keys(extensions);
+  const pool = subagentPool(blocks);
 
   let names = Object.keys(blocks);
   if (selected !== undefined) {
@@ -319,7 +334,7 @@ function compileManifest(
     if (blocks[selected]!.enabled === false) throw new CompileAgentConfigError(`Agent "${selected}" is disabled.`, selected);
     const reach = new Set([selected]);
     for (const name of reach) {
-      for (const sub of grantedNames(blocks[name]!.subagents, subagentUniverse(blocks, name))) reach.add(sub);
+      for (const sub of grantedSubagents(blocks[name]!.subagents, pool, name)) reach.add(sub);
     }
     names = names.filter((name) => reach.has(name));
   }
@@ -328,9 +343,11 @@ function compileManifest(
   for (const name of names) {
     agent[name] = compileAgent(name, blocks[name]!, files, issues, {
       skills: skillNames,
-      subagents: subagentUniverse(blocks, name),
-      extensions: Object.keys(extensions),
+      subagents: grantedSubagents(blocks[name]!.subagents, pool, name),
+      extensions: extensionNames,
     });
+    const network = compiledNetwork(manifest, name);
+    if (network && !agent[name]!.disable) agent[name]!.network = network;
   }
   if (selected !== undefined && agent[selected]?.disable) {
     throw new CompileAgentConfigError(`Agent "${selected}" is off. ${manifestIssueSummary(issues.filter((i) => i.severity === 'error' && !i.unknownKey && i.path.startsWith(`agents.${selected}.`)))}`, selected);
@@ -340,9 +357,19 @@ function compileManifest(
     if (!blocks[builtin]) agent[builtin] = { disable: true };
   }
 
+  // Each agent's `commands` grant is read once: command → the agents that run it, in agent order.
+  const runnersOf = new Map<string, string[]>();
+  for (const name of names) {
+    if (agent[name]!.disable) continue;
+    for (const command of new Set(grantedNames(blocks[name]!.commands, commandNames))) {
+      const runners = runnersOf.get(command);
+      if (runners) runners.push(name);
+      else runnersOf.set(command, [name]);
+    }
+  }
   const compiledCommands: NonNullable<CompiledAgentSet['commands']> = {};
   for (const [command, entry] of Object.entries(commands)) {
-    const runners = names.filter((name) => !agent[name]!.disable && grantedNames(blocks[name]!.commands, Object.keys(commands)).includes(command));
+    const runners = runnersOf.get(command) ?? [];
     if (runners.length === 0) continue;
     const template = entry.prompt ?? promptText(files, entry.prompt_file ?? '', `commands.${command}.prompt_file`, issues);
     if (template === null) continue;
@@ -383,12 +410,21 @@ function compileManifest(
   };
 }
 
+/** The agent's environment network as the daemon tells it (`CompiledAgent.network`); undefined for open internet. */
+function compiledNetwork(manifest: Record<string, unknown>, name: string): CompiledAgent['network'] {
+  const resolved = resolveAgentEnvironment(manifest, name);
+  const network = resolved?.environment.network;
+  if (!resolved || !network || (network.allow === undefined && network.deny === undefined)) return undefined;
+  return { environment: resolved.name, ...(network.allow !== undefined ? { allow: network.allow } : {}), ...(network.deny !== undefined ? { deny: network.deny } : {}) };
+}
+
 /** One agent block. An agent that is off compiles to `disable` alone: nothing else of it runs. */
 function compileAgent(
   name: string,
   block: AgentBlockV3,
   files: Record<string, string>,
   issues: ManifestIssue[],
+  /** `skills` and `extensions`: the registered names. `subagents`: the agents this one may start (`grantedSubagents`). */
   universe: { skills: string[]; subagents: string[]; extensions: string[] },
 ): CompiledAgentEntry {
   if (block.enabled === false) return { disable: true };
@@ -403,7 +439,7 @@ function compileAgent(
     // An agent file another tool reads too (`.claude/agents/<name>.md`) opens
     // with that tool's frontmatter: its settings, not prompt text. kortix.yaml
     // holds the agent's settings, so the prompt is the body.
-    out.prompt = splitFrontmatter(prompt).body;
+    out.prompt = frontmatterBody(prompt);
   }
   const tools = agentToolsMap(block.tools);
   if (tools) out.tools = tools;
@@ -411,7 +447,7 @@ function compileAgent(
   // Omitted permission is `allow`: a tool never waits for an answer unless the agent says `ask`.
   // `"*"` and `all` as an action are `allow`: the harness sees only allow, ask and deny.
   let permission = withPermissionRule(normalizePermissionConfig(block.permission) ?? 'allow', 'skill', skillsRule(block.skills, universe.skills));
-  permission = withPermissionRule(permission, 'task', allowlistRule(grantedNames(block.subagents, universe.subagents)));
+  permission = withPermissionRule(permission, 'task', allowlistRule(universe.subagents));
   out.permission = orderPermissionRules(denyToolsBehindDeniedPermission(permission));
 
   const extensions = grantedNames(block.extensions, universe.extensions);
@@ -451,11 +487,25 @@ export function agentConfigEtag(compiled: string | null | undefined): string | n
 }
 
 /** The agent a session runs: `default` (or none) means `default_agent`. */
-function manifestAgentBlock(manifest: Record<string, unknown>, agentName?: string | null): AgentBlockV3 | undefined {
+/** The concrete agent name: `default` and none are the session layer's "no agent chosen" (sessions.ts), like the runtime's. */
+function manifestAgentName(manifest: Record<string, unknown>, agentName?: string | null): string {
   const requested = agentName?.trim();
-  // `default` is the session layer's "no agent chosen" (sessions.ts), like the runtime's.
-  const name = requested && requested !== 'default' ? requested : typeof manifest.default_agent === 'string' ? manifest.default_agent : '';
-  return mapOf<AgentBlockV3>(manifest.agents)[name];
+  return requested && requested !== 'default' ? requested : typeof manifest.default_agent === 'string' ? manifest.default_agent : '';
+}
+
+function manifestAgentBlock(manifest: Record<string, unknown>, agentName?: string | null): AgentBlockV3 | undefined {
+  return mapOf<AgentBlockV3>(manifest.agents)[manifestAgentName(manifest, agentName)];
+}
+
+/**
+ * The environment the session agent runs in: its `environment`, else
+ * `default_environment`. Null: the Kortix image with open internet. No agent
+ * name (or `default`) means `default_agent`.
+ */
+export function manifestAgentEnvironment(raw: unknown, agentName?: string | null): { name: string; environment: EnvironmentV3 } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const manifest = raw as Record<string, unknown>;
+  return resolveAgentEnvironment(manifest, manifestAgentName(manifest, agentName));
 }
 
 /**
@@ -499,16 +549,15 @@ export interface SessionWorkspaceSetup {
 }
 
 /**
- * The session agent's `workspace: { repos, setup }`, normalized (a repo's path defaults to
- * `/workspace`). Null when it declares neither: nothing is cloned and nothing runs. The
- * validator already refused a bad shape; anything it let through that is not a string is
- * dropped here rather than sent to the box.
+ * The `repos` and `setup` of the session agent's environment, normalized (a repo's path
+ * defaults to `/workspace`). Null when it declares neither: nothing is cloned and nothing
+ * runs. The validator already refused a bad shape; anything it let through that is not a
+ * string is dropped here rather than sent to the box.
  */
 export function manifestWorkspaceSetup(raw: unknown, agentName?: string | null): SessionWorkspaceSetup | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const workspace = (manifestAgentBlock(raw as Record<string, unknown>, agentName) as { workspace?: unknown } | undefined)?.workspace;
-  if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) return null;
-  const { repos, setup } = workspace as { repos?: unknown; setup?: unknown };
+  const environment = manifestAgentEnvironment(raw, agentName)?.environment;
+  if (!environment) return null;
+  const { repos, setup } = environment as { repos?: unknown; setup?: unknown };
   const normalizedRepos = (Array.isArray(repos) ? repos : []).flatMap((repo) => {
     if (!repo || typeof repo !== 'object') return [];
     const { path, sparse } = repo as { path?: unknown; sparse?: unknown };
@@ -695,25 +744,25 @@ async function readPromptFiles(
   return files;
 }
 
+type ManifestRead = NonNullable<Awaited<ReturnType<typeof readManifestFromRepo>>>;
+
+/** kortix.yaml at `ref` as git holds it, not parsed yet. Null when the project has no manifest file; a git read failure throws. */
+function findManifestForCompile(project: GitBackedProject, ref: string, options: CompileReadOptions): Promise<ManifestRead | null> {
+  return readManifestFromRepo(project, manifestCandidatePaths(project.manifestPath), ref, { forceRefresh: options.forceRefresh });
+}
+
 /**
- * kortix.yaml at `ref`, as the project applies it: `usable` (`usableManifest`)
- * and the validator's issues. Null when the project has no manifest file. A
- * YAML syntax error is an issue, not a throw; a git read failure throws.
+ * What the project applies from `found`: `usable` (`usableManifest`) and the
+ * validator's issues. A YAML syntax error is an issue, not a throw. Runs only
+ * on a compile the per-commit cache does not hold: the parse and the checks
+ * are the compile's largest cost on the event loop.
  */
-async function readManifestForCompile(
-  project: GitBackedProject,
-  ref: string,
-  options: CompileReadOptions,
-): Promise<{ usable: Record<string, unknown>; issues: ManifestIssue[]; found: { commit: string | null; path: string; legacy?: { overlay: Record<string, string> } } } | null> {
-  const found = await readManifestFromRepo(project, manifestCandidatePaths(project.manifestPath), ref, {
-    forceRefresh: options.forceRefresh,
-  });
-  if (!found) return null;
+function applyManifest(found: ManifestRead, options: CompileReadOptions): { usable: Record<string, unknown>; issues: ManifestIssue[] } {
   // The root text carries line numbers; a merged `imports:` document, and a converted legacy file, have none to give.
   const { parsed, issues } = validateManifest(found.legacy ? parseManifestText(found.content) : found.imports ? found.imports.raw : found.content);
   const usable = usableManifest(parsed, issues);
   options.onManifest?.(usable);
-  return { usable, issues, found };
+  return { usable, issues };
 }
 
 /**
@@ -742,15 +791,19 @@ export async function resolveCompiledAgentConfigForSession(
   options: CompileReadOptions = {},
 ): Promise<string | null> {
   const ref = baseRef?.trim() || project.defaultBranch;
-  const read = await readManifestForCompile(project, ref, options);
-  if (!read) return null;
-  const key = commitKey(project, read.found, '*');
+  const found = await findManifestForCompile(project, ref, options);
+  if (!found) return null;
+  const key = commitKey(project, found, '*');
   const hit = compiledAt(key);
-  if (hit) return hit.compiled;
+  if (hit) {
+    options.onManifest?.(hit.raw);
+    return hit.compiled;
+  }
+  const { usable, issues } = applyManifest(found, options);
   // Every file is read at the commit the manifest came from: a sha read
   // needs no mirror fetch, and all files come from one commit.
-  const compiled = JSON.stringify(compileAgentConfig(read.usable, await readPromptFiles(project, read.usable, read.found.commit ?? ref, read.found.legacy?.overlay, options.maxPromptChars), [...read.issues]));
-  rememberCompiled(key, { raw: read.usable, compiled });
+  const compiled = JSON.stringify(compileAgentConfig(usable, await readPromptFiles(project, usable, found.commit ?? ref, found.legacy?.overlay, options.maxPromptChars), [...issues]));
+  rememberCompiled(key, { raw: usable, compiled });
   return compiled;
 }
 
@@ -766,17 +819,24 @@ export async function resolveSelectedAgentConfigForSession(
   options: CompileReadOptions = {},
 ): Promise<string> {
   const ref = baseRef?.trim() || project.defaultBranch;
-  const read = await readManifestForCompile(project, ref, options);
-  if (!read) {
+  const found = await findManifestForCompile(project, ref, options);
+  if (!found) {
     throw new CompileAgentConfigError(
       `Project ${project.projectId} has no manifest for selected-agent compilation.`,
       agentName,
     );
   }
-  const block = mapOf<AgentBlockV3>(read.usable.agents)[agentName];
+  const key = commitKey(project, found, `agent:${agentName}`);
+  const hit = compiledAt(key);
+  if (hit?.compiled) {
+    options.onManifest?.(hit.raw);
+    return hit.compiled;
+  }
+  const { usable, issues } = applyManifest(found, options);
+  const block = mapOf<AgentBlockV3>(usable.agents)[agentName];
   if (!block || block.enabled === false) {
     // Unknown keys are ignored at run time: they never explain why an agent is off.
-    const errors = read.issues.filter((i) => i.severity === 'error' && !i.unknownKey);
+    const errors = issues.filter((i) => i.severity === 'error' && !i.unknownKey);
     const own = errors.filter((i) => i.path === `agents.${agentName}` || i.path.startsWith(`agents.${agentName}.`));
     const cause = own.length > 0 ? own : errors;
     throw new CompileAgentConfigError(
@@ -784,11 +844,8 @@ export async function resolveSelectedAgentConfigForSession(
       agentName,
     );
   }
-  const key = commitKey(project, read.found, `agent:${agentName}`);
-  const hit = compiledAt(key);
-  if (hit?.compiled) return hit.compiled;
   // Read at the manifest's own commit, as the full compile does.
-  const compiled = JSON.stringify(compileSelectedAgentConfig(read.usable, agentName, await readPromptFiles(project, read.usable, read.found.commit ?? ref, read.found.legacy?.overlay, options.maxPromptChars), [...read.issues]));
-  rememberCompiled(key, { raw: read.usable, compiled });
+  const compiled = JSON.stringify(compileSelectedAgentConfig(usable, agentName, await readPromptFiles(project, usable, found.commit ?? ref, found.legacy?.overlay, options.maxPromptChars), [...issues]));
+  rememberCompiled(key, { raw: usable, compiled });
   return compiled;
 }

@@ -10,7 +10,7 @@ import {
   ScreencastIcon,
   XIcon,
 } from '@phosphor-icons/react';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useTranslations } from '../../i18n';
 import { AgentMark, agentDisplayName } from '../../internal/components/agent-mark';
@@ -22,6 +22,7 @@ import { SessionDotMatrix } from '../../primitives/dot-matrix/session-dot-matrix
 import Hint from '../../primitives/hint';
 import { useUiRouter } from '../../providers/ui-provider';
 import { callTime, ringback } from './call-ring';
+import { useCallCardPosition } from './use-call-card-position';
 import { useVoiceCall } from './use-voice-call';
 import { INITIAL_CALL, type CallEnd, type CallLine, type CallState } from './voice-call-state';
 import { useVoiceCallStore, type ActiveCall } from './voice-call-store';
@@ -54,21 +55,13 @@ function useCallBox(call: ActiveCall): { sandboxId?: string; failed?: boolean } 
   useEffect(() => {
     let stopped = false;
     void (async () => {
-      const deadline = Date.now() + 90_000;
-      let emptyStreak = 0;
-      // Each /start long-polls up to 25 s; cap total wait at 90 s or 6 consecutive null/error responses.
-      for (let i = 0; i < 24 && !stopped && Date.now() < deadline; i++) {
+      // Each /start long-polls up to 25 s; a fresh session's first ones may find no row yet (null): asked again.
+      for (let i = 0; i < 24 && !stopped; i++) {
         const started = await startProjectSession(call.projectId, call.sessionId, 25_000).catch(() => undefined);
         if (stopped) return;
         const sandboxId = started?.stage === 'ready' ? started.sandbox?.external_id : undefined;
         if (sandboxId) return void setBox({ sandboxId });
-        if (!started) {
-          emptyStreak++;
-          if (emptyStreak >= 6) return void setBox({ failed: true });
-        } else {
-          emptyStreak = 0;
-          if (started.stage === 'failed' && !started.retriable) return void setBox({ failed: true });
-        }
+        if (started && started.stage === 'failed' && !started.retriable) return void setBox({ failed: true });
         await new Promise((r) => setTimeout(r, 1000));
       }
       if (!stopped) setBox({ failed: true });
@@ -133,6 +126,10 @@ function Card({
   const t = useTranslations('voiceCall');
   const router = useUiRouter();
   const end = useVoiceCallStore((s) => s.end);
+  // Draggable wherever it helps: the person drags the card off the composer it covers, the spot
+  // sticks. The controls are no drag handles; the card around them is.
+  const cardRef = useRef<HTMLElement | null>(null);
+  const { spot, dragging, dragHandlers } = useCallCardPosition(cardRef);
   const hangUp = () => end(call.sessionId);
   const openChat = () => router.push(uiRoutes().session(call.projectId, call.sessionId));
   const name = agentDisplayName(call.agent);
@@ -147,8 +144,15 @@ function Card({
   const line: CallLine | null | undefined = state?.line;
   return (
     <section
+      ref={cardRef}
+      {...dragHandlers}
+      onDragStart={(event) => event.preventDefault()}
       aria-label={t('title')}
-      className="kx-fade-up bg-background border-border fixed right-4 bottom-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border p-3 shadow-lg"
+      style={spot ? { left: spot.left, top: spot.top, right: 'auto', bottom: 'auto' } : undefined}
+      className={cn(
+        'kx-fade-up bg-background border-border fixed right-4 bottom-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border p-3 shadow-md select-none touch-none',
+        dragging ? 'cursor-grabbing' : 'cursor-grab',
+      )}
     >
       <div className="flex items-center gap-3">
         {/* The agent leans in while it speaks: a small lift, no motion for those who ask for none. */}
@@ -157,7 +161,7 @@ function Card({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-foreground truncate text-sm font-medium">{name}</p>
-          <p role="status" className="text-muted-foreground flex items-center gap-1.5 truncate text-xs">
+          <div role="status" className="text-muted-foreground flex items-center gap-1.5 truncate text-xs">
             {ended ? (
               <>
                 {ended.dot && <span aria-hidden className={cn('size-2 shrink-0 rounded-full', ended.dot)} />}
@@ -177,7 +181,7 @@ function Card({
                 {t(status)}
               </>
             )}
-          </p>
+          </div>
         </div>
       </div>
       {!ended && (state?.micBlocked || line) ? (
@@ -196,8 +200,8 @@ function Card({
       <div className="flex items-center gap-1">
         {ended ? (
           <>
-            {state?.end !== 'unavailable' && state?.end !== 'billing' && controls && (
-              <Button variant="secondary" size="sm" onClick={controls.callAgain}>
+            {state?.end !== 'unavailable' && controls && (
+              <Button variant="secondary" size="sm" onClick={controls.callAgain} className="cursor-default">
                 <PhoneIcon weight="fill" className="size-3.5" />
                 {t('callAgain')}
               </Button>
@@ -229,8 +233,8 @@ function Card({
               <ChatCircleIcon className="size-4" />
             </CardButton>
             <span className="flex-1" />
-            <Hint side="top" sideOffset={4} delayDuration={300} label={t('end')}>
-              <Button size="icon" aria-label={t('end')} onClick={hangUp} className="bg-kortix-red hover:bg-kortix-red/90 rounded-full text-white">
+            <Hint side="top" sideOffset={4} label={t('end')}>
+              <Button size="icon" aria-label={t('end')} onClick={hangUp} className="bg-kortix-red hover:bg-kortix-red/90 rounded-full text-white cursor-default">
                 <PhoneDisconnectIcon weight="fill" className="size-4" />
               </Button>
             </Hint>
@@ -243,7 +247,7 @@ function Card({
 
 function CardButton({ label, pressed, disabled, onClick, children }: { label: string; pressed?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <Hint side="top" sideOffset={4} delayDuration={300} label={label}>
+    <Hint side="top" sideOffset={4} label={label}>
       <Button
         variant="ghost"
         size="icon"
@@ -251,7 +255,8 @@ function CardButton({ label, pressed, disabled, onClick, children }: { label: st
         aria-pressed={pressed}
         disabled={disabled}
         onClick={onClick}
-        className="text-muted-foreground hover:text-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground transition-colors active:scale-[0.96]"
+        // The card around the controls drags (its cursor says so); a control keeps the plain one.
+        className="text-muted-foreground hover:text-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground transition-colors active:scale-[0.96] cursor-default"
       >
         {children}
       </Button>

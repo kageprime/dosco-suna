@@ -52,7 +52,7 @@ const NO_AGENT_MESSAGE =
 /** An agent id no manifest can declare, used only to ask the fold "is this
  *  caller member-tier?" — it has no grants, so the fold returns it for a
  *  manager/owner/service account and drops it for a member. */
-const TIER_PROBE_ID = '\0kortix.tier-probe';
+const TIER_PROBE_ID = ' kortix.tier-probe';
 
 function normalize(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -219,7 +219,8 @@ async function authorizeAgentDelegation(
   target: string | null,
   action: string,
 ): Promise<ResolvedAgentAccess> {
-  const parentAgent = credentialAgentGrant(actor)?.agent ?? '';
+  const parentGrant = credentialAgentGrant(actor);
+  const parentAgent = parentGrant?.agent ?? '';
   if (!target) {
     throw denial('An agent session must name the agent it starts.', 'agent_not_accessible', [], action);
   }
@@ -231,11 +232,11 @@ async function authorizeAgentDelegation(
     ? (await filterAccessibleObjects(actorForUser(onBehalfOfUserId, actor.accountId), projectId, 'agent', [target]))
         .length > 0
     : false;
-  if (!agentDelegationAllowed({ parentAgent, target, onBehalfOfUserId, humanMayRunTarget })) {
+  if (!agentDelegationAllowed({ parentAgent, target, onBehalfOfUserId, humanMayRunTarget, parentSubagents: parentGrant?.subagents })) {
     throw denial(
       onBehalfOfUserId
         ? `Agent "${parentAgent}" cannot start the ${target} agent: the person it acts for may not run ${target}.`
-        : `Agent "${parentAgent}" runs without a person behind it and may start only another ${parentAgent} session.`,
+        : `Agent "${parentAgent}" runs without a person behind it and may start only another ${parentAgent} session or an agent that agents.${parentAgent}.subagents names in a list (\`all\` names none). ${target} is not named there.`,
       'agent_not_accessible',
       [],
       action,

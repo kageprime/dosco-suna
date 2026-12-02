@@ -542,6 +542,8 @@ export const envSchema = z.object({
   // are blocked. Set explicitly to "false" only for legacy fallback where
   // Slack messages should run as the bound project owner.
   SLACK_REQUIRE_USER_IDENTITY: optBoolTrue,
+  // The Slack Web API base the bot posts through. Overridable for tests.
+  SLACK_API_URL: optUrl('https://slack.com/api'),
 
   // ── Channels — email (Resend Inboxes) ─────────────────────────────────────
   // The managed team key is RESEND_API_KEY (also the transactional sender).
@@ -659,7 +661,7 @@ export const envSchema = z.object({
   // Runtime routing is control-plane configuration, not a model-catalog
   // constant baked into the gateway binary. Operators can replace the default
   // and define any number of exact-match fallback policies without code changes.
-  // Empty = the first model Platinum Inference lists (platformDefaultModelId).
+  // Empty = DeepSeek V4.1 Flash, then GLM 5.3 Flash, never Kimi (platformDefaultModelId).
   LLM_GATEWAY_DEFAULT_MODEL: optStr,
   // Model used when the default receives an image. Empty = the first managed
   // model that reads images (platformVisionModelId).
@@ -732,6 +734,12 @@ export const envSchema = z.object({
   // session gets one (the default since 2026-11-23). A session that already
   // has a volume keeps it (platform/services/workspace-volume.ts).
   KORTIX_WORKSPACE_VOLUMES: optStr,
+  // The `config_volume` flag (workspace config on one versioned Platinum
+  // volume instead of git). `on` (or 1/true/yes): on for every project without
+  // its own choice. `off` (or 0/false/no): kill switch, off for every project
+  // whatever it stored. Unset or anything else: each project's own choice,
+  // default off (feature-flags/registry.ts configVolumesSwitch).
+  KORTIX_CONFIG_VOLUMES: optStr,
   // The `us_region` default for a project that has made no choice: true puts
   // its new Files and sessions in KORTIX_PLATINUM_US_REGION. Off by default;
   // dev sets it (deploy-dev.yml). Inert while KORTIX_PLATINUM_US_REGION is unset.
@@ -823,9 +831,13 @@ export const envSchema = z.object({
   //   dev/staging/prod: the environment's S3 bucket, credentials from the AWS
   //     SDK default chain (the ECS task role). Point the prefix somewhere
   //     distinct when the bucket is shared with project snapshots.
-  //   local/preview/self-host: Supabase Storage's S3 PROTOCOL endpoint
+  //   self-host: the project snapshot store (the bundled MinIO, or the
+  //     operator's snapshot bucket in external mode), the same way.
+  //   local: Supabase Storage's S3 PROTOCOL endpoint
   //     (`<supabase>/storage/v1/s3`) with the S3 protocol key pair, bucket
-  //     `kortix-config-releases` (created by database migration).
+  //     `kortix-config-releases` (created by database migration). A Storage
+  //     with STORAGE_PUBLIC_URL set verifies every signature against that
+  //     host, so an endpoint on another hostname answers 403.
   // Unset ⇒ validateEnv() warns and every archive request rebuilds from the
   // Git mirror.
   KORTIX_CONFIG_ARCHIVE_S3_BUCKET: optStr,
@@ -1686,6 +1698,7 @@ export const config = {
   SLACK_OAUTH_SCOPES: env.SLACK_OAUTH_SCOPES,
   SLACK_HOME_HERO_URL: env.SLACK_HOME_HERO_URL,
   SLACK_REQUIRE_USER_IDENTITY: env.SLACK_REQUIRE_USER_IDENTITY,
+  SLACK_API_URL: env.SLACK_API_URL,
 
   // ─── Channels (email, Resend Inboxes) ────────────────────────────────────
   RESEND_API_URL: env.RESEND_API_URL,
@@ -1766,6 +1779,7 @@ export const config = {
   KORTIX_DRIVES_SYNC: env.KORTIX_DRIVES_SYNC,
   KORTIX_SHARED_DRIVES: env.KORTIX_SHARED_DRIVES,
   KORTIX_WORKSPACE_VOLUMES: env.KORTIX_WORKSPACE_VOLUMES,
+  KORTIX_CONFIG_VOLUMES: env.KORTIX_CONFIG_VOLUMES,
   KORTIX_PLATINUM_US_REGION_DEFAULT: env.KORTIX_PLATINUM_US_REGION_DEFAULT,
   KORTIX_PROJECT_SNAPSHOT_MODE: env.KORTIX_PROJECT_SNAPSHOT_MODE,
   KORTIX_GIT_OBJECT_STORE: env.KORTIX_GIT_OBJECT_STORE,

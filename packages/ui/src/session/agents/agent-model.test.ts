@@ -58,8 +58,8 @@ describe('agentRowOf', () => {
   });
 
   test('a row with no name of its own shows the agent display name, never the raw slug', () => {
-    expect(agentRowOf(session('s', { agent_name: 'mykortix' }))).toMatchObject({ handle: 'My Kortix', agent: 'mykortix', named: false });
-    expect(agentRowOf(session('s', { agent_name: 'kortix' }))).toMatchObject({ handle: 'Kortix', named: false });
+    expect(agentRowOf(session('s', { agent_name: 'mykortix' }))).toMatchObject({ handle: 'Xera', agent: 'mykortix', named: false });
+    expect(agentRowOf(session('s', { agent_name: 'kortix' }))).toMatchObject({ handle: 'Xera', named: false });
     expect(agentRowOf(session('s', { agent_name: 'code-reviewer' })).handle).toBe('Code reviewer');
   });
 

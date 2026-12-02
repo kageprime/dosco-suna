@@ -1,4 +1,5 @@
 /** Easy-connect plumbing for the DB-backed deps: Composio connection metadata, the requesting session, Pipedream/Composio connector loads, and connect-link eligibility. */
+import { kortixAgentServiceForUrl } from './kortix-agent/host';
 import { connectorConnections, connectors } from '@kortix/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { config } from '../config';
@@ -137,9 +138,31 @@ export async function loadMcpConnector(projectId: string, slug: string) {
   const config = row?.config as { url?: unknown; auth?: { type?: unknown } } | null;
   const url = config?.url;
   if (!row || row.providerType !== 'mcp' || typeof url !== 'string' || !url) return null;
+  const authType = typeof config?.auth?.type === 'string' ? config.auth.type : 'none';
   // A server declared with `auth: none` (a public one) has nothing to sign in to.
-  const needsSignIn = config?.auth?.type !== undefined && config.auth.type !== 'none';
-  return { connectorId: row.connectorId, accountId: row.accountId, url, needsSignIn };
+  const needsSignIn = authType !== 'none';
+  return {
+    connectorId: row.connectorId,
+    accountId: row.accountId,
+    url,
+    needsSignIn,
+    authType,
+    signInFits: mcpAuthTakesSignIn(authType),
+  };
+}
+
+/**
+ * Whether an OAuth sign-in can authorize an MCP connector with this `auth.type`.
+ * The sign-in stores an access token, and the gateway sends the credential as
+ * the connector's auth says (`applyAuth` in call.ts). Only `bearer` sends it as
+ * `Authorization: Bearer <token>`. An `api_key` connector sends it in its own
+ * header (`X-Api-Key: <token>`), where an access token is not a key: it takes
+ * the key the person saves. Its server may still publish OAuth metadata, so
+ * discovery alone cannot decide (2026-11-25: a connector declared `api_key`
+ * minted an authorize URL the server then refused).
+ */
+export function mcpAuthTakesSignIn(authType: string): boolean {
+  return authType === 'bearer';
 }
 
 /**
@@ -306,6 +329,8 @@ export type ConnectLinkEligibility =
       /** Which provider mints the hosted page behind the link. `mcp`: Dosco's own OAuth sign-in. */
       providerType: 'pipedream' | 'composio' | 'mcp';
     }
+  /** A Kortix agent-identity connector (kortix-agent/host.ts): Kortix mints every account, so there is nothing to sign in to. */
+  | { ok: false; reason: 'kortix_minted' }
   /** No connector with this slug on the project. The manifest really is missing it. */
   | { ok: false; reason: 'no_such_connector' }
   /** It exists, but no hosted-authorization provider backs it (channel, computer, custom). */
@@ -346,8 +371,12 @@ export async function connectLinkEligibility(
   // An MCP server signs in through Dosco's own OAuth flow (oauth2-store
   // `startConnectionSignIn`): a link works when that sign-in is one click.
   if (row.providerType === 'mcp') {
-    const url = (row.config as { url?: unknown } | null)?.url;
-    if (typeof url !== 'string' || !(await mcpOneClickSignIn(url))) {
+    const mcpConfig = row.config as { url?: unknown; auth?: { type?: unknown } } | null;
+    const url = mcpConfig?.url;
+    if (typeof url === 'string' && kortixAgentServiceForUrl(url)) return { ok: false, reason: 'kortix_minted' };
+    const authType = typeof mcpConfig?.auth?.type === 'string' ? mcpConfig.auth.type : 'none';
+    // A key-based connector has no sign-in page to link to (`mcpAuthTakesSignIn`).
+    if (typeof url !== 'string' || !mcpAuthTakesSignIn(authType) || !(await mcpOneClickSignIn(url))) {
       return { ok: false, reason: 'unsupported_provider', providerType: row.providerType };
     }
     return { ok: true, connectorId: row.connectorId, app: mcpAppForUrl(url)?.slug ?? slug, providerType: 'mcp' };

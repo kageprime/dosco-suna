@@ -5,6 +5,7 @@ import {
   platformDefaultFreeModelId,
 } from './free-models';
 import {
+  automaticManagedModel,
   managedLineup,
   resolvePlatformDefaultModelId,
   type ManagedModel,
@@ -49,10 +50,10 @@ export function platformDefaultModelId(): string {
   return resolvePlatformDefaultModelId(config.LLM_GATEWAY_DEFAULT_MODEL ?? '', servedManagedModels());
 }
 
-/** The platform vision model: the configured one when served, else the first served model that reads images. */
+/** The platform vision model: the configured one when served, else the automatic choice among served models that read images. */
 export function platformVisionModelId(): string {
   const configured = (config.LLM_GATEWAY_VISION_MODEL ?? '').trim();
   const served = servedManagedModels();
   if (configured && (configured.includes('/') || served.some((m) => m.id === configured && m.vision))) return configured;
-  return served.find((m) => m.vision)?.id ?? configured;
+  return automaticManagedModel(served, (m) => m.vision)?.id ?? configured;
 }

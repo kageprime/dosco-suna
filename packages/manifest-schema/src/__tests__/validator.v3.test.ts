@@ -260,39 +260,6 @@ describe('agents.<name>.workspace is obsolete', () => {
   });
 });
 
-describe('agents.<name>.workspace: { sandbox, repos, setup }', () => {
-  const yaml = (workspace: string, extra = '') => `sandbox:\n  templates:\n    - slug: node\n      image: node:22\nagents:\n  dev:\n    prompt: hi\n${extra}    workspace:\n${workspace}`;
-  test('the full shape validates and is read as written', () => {
-    const result = validateManifest(yaml('      sandbox: node\n      repos:\n        - path: /workspace\n        - path: /workspace/web\n          sparse: [apps/web]\n      setup: [pnpm install, pnpm build]\n'));
-    expect(result.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
-    expect((result.parsed?.agents as any).dev.workspace).toEqual({
-      sandbox: 'node',
-      repos: [{ path: '/workspace' }, { path: '/workspace/web', sparse: ['apps/web'] }],
-      setup: ['pnpm install', 'pnpm build'],
-    });
-  });
-  test('a setup step is a command or { run, cwd } (relative, or absolute under /workspace)', () => {
-    const result = validateManifest(yaml('      setup:\n        - pnpm install\n        - { run: pnpm build, cwd: apps/web }\n        - { run: make, cwd: /workspace/other }\n'));
-    expect(result.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
-    expect((result.parsed?.agents as any).dev.workspace.setup).toEqual(['pnpm install', { run: 'pnpm build', cwd: 'apps/web' }, { run: 'make', cwd: '/workspace/other' }]);
-  });
-  test('each wrong value names its path', () => {
-    const paths = (workspace: string, extra = '') => validateManifest(yaml(workspace, extra)).issues.filter((i) => i.severity === 'error').map((i) => i.path);
-    expect(paths('      repos:\n        - path: /etc\n')).toEqual(['agents.dev.workspace.repos[0].path']);
-    expect(paths('      repos:\n        - path: /workspace/../etc\n')).toEqual(['agents.dev.workspace.repos[0].path']);
-    expect(paths('      repos:\n        - path: /workspace\n        - {}\n')).toEqual(['agents.dev.workspace.repos[1].path']);
-    expect(paths('      repos:\n        - sparse: [/abs]\n')).toEqual(['agents.dev.workspace.repos[0].sparse']);
-    expect(paths('      setup: pnpm install\n')).toEqual(['agents.dev.workspace.setup']);
-    expect(paths('      setup:\n        - { cwd: apps/web }\n')).toEqual(['agents.dev.workspace.setup[0].run']);
-    expect(paths('      setup:\n        - { run: x, cwd: ../etc }\n')).toEqual(['agents.dev.workspace.setup[0].cwd']);
-    expect(paths('      setup:\n        - { run: x, cwd: /etc }\n')).toEqual(['agents.dev.workspace.setup[0].cwd']);
-    expect(paths('      setup:\n        - { run: x, shell: zsh }\n')).toEqual(['agents.dev.workspace.setup[0].shell']);
-    expect(paths('      setup:\n        - ""\n')).toEqual(['agents.dev.workspace.setup[0]']);
-    expect(paths('      clone: true\n')).toEqual(['agents.dev.workspace.clone']);
-    expect(paths('      sandbox: node\n', '    sandbox: other\n')).toEqual(['agents.dev.workspace.sandbox']);
-  });
-});
-
 describe('spaces (a channel with configurable tabs)', () => {
   test('golden has no space and stays valid', () => {
     expect(check(GOLDEN).errors).toEqual([]);
@@ -535,5 +502,28 @@ describe('agents.<name>.title', () => {
     expect(errorPaths(titled(`"${'x'.repeat(81)}"`))).toContain('agents.assistant.title');
     expect(errorPaths(titled('42'))).toContain('agents.assistant.title');
     expect(errorPaths(titled('[a, b]'))).toContain('agents.assistant.title');
+  });
+});
+
+describe('primary agent count', () => {
+  const manifest = (primary: number, extra = '') =>
+    `agents:\n${Array.from({ length: primary }, (_, i) => `  a${i}:\n    mode: primary\n    prompt: hi\n    tools: "*"\n`).join('')}${extra}`;
+  const tierWarnings = (yaml: string) =>
+    validateManifest(yaml).issues.filter((i: ManifestIssue) => i.path === 'agents' && i.severity === 'warning');
+
+  test('7 primary agents pass quietly', () => {
+    expect(tierWarnings(manifest(7))).toEqual([]);
+  });
+
+  test('8 primary agents warn once on agents, naming the count and the fix', () => {
+    const warnings = tierWarnings(manifest(8));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]!.message).toContain('8 agents');
+    expect(warnings[0]!.message).toContain('mode: all');
+  });
+
+  test('a disabled primary agent and a background agent do not count', () => {
+    const extra = '  off:\n    mode: primary\n    enabled: false\n    prompt: hi\n    tools: "*"\n  loop:\n    prompt: hi\n    tools: "*"\n';
+    expect(tierWarnings(manifest(7, extra))).toEqual([]);
   });
 });

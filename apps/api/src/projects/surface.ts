@@ -13,6 +13,26 @@
 // of only behind the routes that also import the module.
 import './subagent-notice';
 
+// The config store seam (Config Volume Plan): the one way to read and write a
+// workspace's config (kortix.yaml and what it imports). Outside projects/, read it
+// through these names, never through the git readers (lint: kortix-api/git-config-read).
+export {
+  ConfigPathInvalidError,
+  ConfigVersionInvalidError,
+  configSourceFor,
+  configWriterFor,
+  type ConfigGitRefresh,
+  type ConfigManifestAtOptions,
+  type ConfigManifestFile,
+  type ConfigManifestLegacy,
+  type ConfigManifestReadOptions,
+  type ConfigSource,
+  type ConfigStoreProject,
+  type ConfigWrite,
+  type ConfigWriteResult,
+  type ConfigWriter,
+} from './config-source';
+
 // Git-proxy public API (consumed by ../git-proxy).
 export {
   withProjectGitAuth,
@@ -25,6 +45,9 @@ export {
 // A My Kortix session's grant, with the list a person allowed a colleague (consumed by platform/services/session-sandbox).
 export { myKortixSessionGrant } from './lib/colleague-access';
 
+// A session's repository access, decided again from the current kortix.yaml (consumed by config-releases/routes).
+export { refreshSessionRepositoryAccess } from './lib/session-repository-access';
+
 // Idle sessions off a fallback model (consumed by worker/jobs/session-model-fallback).
 export { revertIdleSessionFallbacks } from './lib/session-model-fallback-revert';
 
@@ -33,8 +56,13 @@ export { chatThreadBoardTurn } from './lib/chat-threads';
 export { sessionWhereTurn } from './lib/session-where';
 export { messageAddressesOnlyPeople, notifyMessageMentions } from './lib/space-posts';
 export { runSpaceWatcherTick } from './lib/space-watch/wake';
+export { runSpaceMemoryTick } from './lib/space-memory-update/service';
 export { runGoalReconcilerTick } from './goals/reconcile';
 export { sessionSpaceAgents } from './lib/front-thread';
+// Reactions (`channels`): unseen reactions on a thread, for the agent's next turn.
+export { reactionsTurnContext } from './message-reactions/service';
+// Reactions as answers: the yes/no rule a Slack reaction applies to a posted question.
+export { answerIntent, chatReactionMayAnswer, optionForIntent, tappableQuestion } from './message-reactions/service';
 
 // The eval runner's tick (consumed by worker/jobs/eval-runner). Loaded on the
 // first tick, not at import: the runner reaches provisioning and account
@@ -92,7 +120,7 @@ export {
 export { extractAgents, grantsByAgent, loadProjectAgents } from './agents';
 export { mentionTokens } from './lib/mentions';
 export { resolveAndAuthorizeAgentAs } from './lib/agent-access';
-export { isSpawnAncestor, loadVisibleSession } from './lib/session-visibility';
+export { isSpawnAncestor, loadVisibleSession, sessionTokenMayMessage } from './lib/session-visibility';
 export { sessionHoldsLiveTurn } from './session-lifecycle/inbox-admission';
 // Does a sandbox's runtime keep a prompt's message id (consumed by the sandbox proxy's wire-id placement).
 export { sandboxKeepsMessageIds } from './session-lifecycle/inbox-admission';
@@ -290,3 +318,12 @@ export { type DefaultMode, type ProjectPolicySpec, extractProjectPolicies, proje
 
 // One QualiLoop test turn against the real agent (consumed by ../qualiloop).
 export { runQualiloopTurn, QualiloopTurnError } from './qualiloop/turn';
+
+// A session's box onto its agent environment's current `network` (consumed by config-releases/repoint).
+export { applySessionNetworkPolicy } from './lib/session-network-apply';
+
+// The write-time check for a value the sandbox environment cannot carry (consumed by setup-links/public-app).
+export { secretValueWriteRefusalFor } from './lib/secret-env-budget';
+
+// The sandbox environment of the workspace feature flags (consumed by platform/providers/e2b).
+export { buildFeatureFlagSandboxEnv } from './lib/feature-flag-env';
