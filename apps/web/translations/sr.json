@@ -2219,7 +2219,16 @@
       "fast": "Fastest for quick answers",
       "balanced": "Most efficient for simpler tasks",
       "general": "For complex work and everyday tasks"
-    }
+    },
+    "accountView": "Povezani nalozi",
+    "chooseAccount": "Izaberite nalog koji koristi ovaj radni prostor",
+    "quotaFor": "Kvota za {model}",
+    "connectAnother": "Poveži drugi nalog",
+    "usageDetails": "Detalji korišćenja",
+    "showUnavailable": "Prikaži nedostupne modele",
+    "hideUnavailable": "Sakrij nedostupne modele",
+    "unavailable": "Nedostupno",
+    "autoEffort": "Auto"
   },
   "sessionScope": {
     "resetDefault": "Врати на подразумевано",
@@ -27105,7 +27114,16 @@
     "loadFailed": "Upotreba nije mogla da se učita.",
     "rowSomeLimitedBack": "{limited} od {total} na limitu · sledeće ponovo {time}",
     "weeklyAll": "Nedeljno · svi modeli",
-    "notReported": "Nije prijavljeno"
+    "notReported": "Nije prijavljeno",
+    "previousAccount": "Prethodni nalog",
+    "nextAccount": "Sledeći nalog",
+    "activeAccount": "Aktivni nalog · {index} od {count}",
+    "activeAccountRotating": "Aktivni nalog · podrazumevani radni prostor",
+    "quotaUsed": "Iskorišćena kvota modela {model}",
+    "quotaLeft": "Preostalo {percent}%",
+    "exhausted": "Iscrpljeno",
+    "resets": "Resetuje se {time}",
+    "active": "Aktivno"
   },
   "gatewayRouting": {
     "exceptions": "Izuzeci",

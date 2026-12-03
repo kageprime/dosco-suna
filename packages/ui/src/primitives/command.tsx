@@ -148,6 +148,7 @@ function CommandInput({
   compact,
   leftElement,
   rightElement,
+  wrapperClassName,
 
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input> & {
@@ -155,6 +156,8 @@ function CommandInput({
   /** Sits before the text field: a search glyph, or a sub-page's back chip. */
   leftElement?: React.ReactNode;
   rightElement?: React.ReactNode;
+  /** The box around the field. The picker draws its search as a filled pill. */
+  wrapperClassName?: string;
 }) {
   return (
     <div
@@ -162,6 +165,7 @@ function CommandInput({
       className={cn(
         'border-border flex items-center border-b',
         compact ? 'h-11 gap-2.5 px-4' : 'h-10 gap-3 px-4',
+        wrapperClassName,
       )}
     >
       {leftElement}

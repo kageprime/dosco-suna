@@ -2219,7 +2219,16 @@
       "fast": "Fastest for quick answers",
       "balanced": "Most efficient for simpler tasks",
       "general": "For complex work and everyday tasks"
-    }
+    },
+    "accountView": "已连接的账户",
+    "chooseAccount": "选择此工作区使用的账户",
+    "quotaFor": "显示 {model} 的配额",
+    "connectAnother": "连接另一个账户",
+    "usageDetails": "用量详情",
+    "showUnavailable": "显示不可用模型",
+    "hideUnavailable": "隐藏不可用模型",
+    "unavailable": "不可用",
+    "autoEffort": "自动"
   },
   "sessionScope": {
     "resetDefault": "重置为默认设置",
@@ -27105,7 +27114,16 @@
     "loadFailed": "无法加载用量。",
     "rowSomeLimitedBack": "{limited} / {total} 已达上限 · 下次恢复 {time}",
     "weeklyAll": "每周 · 所有模型",
-    "notReported": "未报告"
+    "notReported": "未报告",
+    "previousAccount": "上一个账户",
+    "nextAccount": "下一个账户",
+    "activeAccount": "当前账户 · 第 {index} / {count} 个",
+    "activeAccountRotating": "当前账户 · 工作区默认",
+    "quotaUsed": "已用 {model} 配额",
+    "quotaLeft": "剩余 {percent}%",
+    "exhausted": "已用尽",
+    "resets": "{time} 重置",
+    "active": "当前"
   },
   "gatewayRouting": {
     "exceptions": "例外",

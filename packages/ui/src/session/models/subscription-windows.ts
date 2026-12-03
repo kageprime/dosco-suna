@@ -12,6 +12,9 @@ export type UsageTone = 'ok' | 'near' | 'critical' | 'limited';
 /** The bar fill of each tone: the provider sheet's meters and the picker's subscription rows. */
 export const USAGE_TONE_BAR: Record<UsageTone, string> = { ok: 'bg-primary', near: 'bg-kortix-orange', critical: 'bg-kortix-red', limited: 'bg-kortix-red' };
 
+/** The same tones for the number beside a meter: amber near the limit, red at or past it. */
+export const USAGE_TONE_TEXT: Record<UsageTone, string> = { ok: 'text-muted-foreground', near: 'text-kortix-orange', critical: 'text-kortix-red', limited: 'text-kortix-red' };
+
 /** Warn at 80%, turn red at 95%, and distinguish a provider-enforced limit. */
 export function usageTone(window: SubscriptionUsageWindow, limited: boolean): UsageTone {
   if (window.used_percent >= 100 || (limited && window.used_percent >= 90)) return 'limited';

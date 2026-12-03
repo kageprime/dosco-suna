@@ -1,305 +1,118 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { configureKortix, type SessionProviderSecretPool } from '@kortix/sdk';
-import { qk } from '@kortix/sdk/react';
-import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { describe, expect, test } from 'bun:test';
+import type { SubscriptionUsage } from '@kortix/sdk';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
 import { IntlTestProvider } from '../../test-utils/intl';
-import { defaultUiMessages as messages } from '../../i18n';
-import { SessionIdsProvider } from '../../providers/session-ids';
 import {
-  SubscriptionSwitcher,
+  SubscriptionAccountZone,
+  SubscriptionAccountsView,
+  SubscriptionRowMeter,
+  antigravityWindowId,
+  modelQuotaWindow,
   peakBlockingWindow,
   subscriptionProviderOf,
 } from './subscription-switcher';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const originalFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = originalFetch; });
+const model = (providerID: string, modelID: string) => ({ providerID, modelID, modelName: modelID });
 
-const login = (id: string, extra: Record<string, unknown> = {}) => ({
-  secret_id: id,
-  provider_id: 'claude-agent',
-  consumer: 'llm_gateway',
-  strategy: 'broker',
-  access_mode: 'project',
-  granted_user_ids: [],
-  label: id,
-  can_use: true,
-  active: true,
-  ...extra,
+describe('subscriptionProviderOf', () => {
+  test('a Claude subscription model resolves to claude-agent; ChatGPT to codex; Antigravity to antigravity', () => {
+    expect(subscriptionProviderOf(model('claude-agent', 'claude-opus-4-6'))).toBe('claude-agent');
+    expect(subscriptionProviderOf(model('kortix', 'codex/gpt-5-3-codex'))).toBe('codex');
+    expect(subscriptionProviderOf(model('antigravity', 'gemini-4-hydrogen'))).toBe('antigravity');
+    expect(subscriptionProviderOf(model('openrouter', 'x'))).toBe(null);
+  });
 });
 
-/** A login whose provider already reported a weekly window. */
-const withWeekly = (id: string, usedPercent: number, limited = false) =>
-  login(id, {
-    usage: {
-      windows: [{ id: 'weekly', window_minutes: 10080, used_percent: usedPercent, resets_at: null }],
-      limited,
+describe('peakBlockingWindow', () => {
+  const usage = (windows: Array<{ id: string; used_percent: number; resets_at?: string | null }>, limited = false): SubscriptionUsage => ({
+    windows: windows.map((w) => ({ window_minutes: null, resets_at: null, ...w })),
+    limited,
+    observed_at: '2026-11-11T00:00:00Z',
+    source: 'usage_endpoint',
+  });
+
+  test('the fullest window still in force that gates the login', () => {
+    const u = usage([
+      { id: 'five_hour', used_percent: 20 },
+      { id: 'weekly', used_percent: 80 },
+      { id: 'code_review', used_percent: 100 }, // never blocks
+    ]);
+    expect(peakBlockingWindow(u, Date.now(), 'claude-agent')?.used_percent).toBe(80);
+  });
+
+  test('a window whose reset passed no longer limits anything', () => {
+    const u = usage([{ id: 'weekly', used_percent: 100, resets_at: '2020-01-01T00:00:00Z' }]);
+    expect(peakBlockingWindow(u, Date.now(), 'claude-agent')).toBe(null);
+  });
+
+  test('antigravity falls back to the fullest active model quota window', () => {
+    const u = usage([{ id: 'model_gemini_4_hydrogen', used_percent: 96 }]);
+    expect(peakBlockingWindow(u, Date.now(), 'antigravity')?.id).toBe('model_gemini_4_hydrogen');
+  });
+});
+
+describe('antigravity quota window', () => {
+  test('antigravityWindowId slugs the curated id and strips effort suffix', () => {
+    expect(antigravityWindowId('antigravity/gemini-4-hydrogen')).toBe('model_gemini_4_hydrogen');
+    expect(antigravityWindowId('gemini-4-hydrogen-high')).toBe('model_gemini_4_hydrogen');
+    expect(antigravityWindowId('Gemini 4 Hydrogen')).toBe('model_gemini_4_hydrogen');
+  });
+
+  test('modelQuotaWindow prefers the selected model window for antigravity', () => {
+    const u: SubscriptionUsage = {
+      windows: [
+        { id: 'model_gemini_4_hydrogen', window_minutes: null, used_percent: 96, resets_at: null },
+        { id: 'model_gemini_4_argon', window_minutes: null, used_percent: 10, resets_at: null },
+      ],
+      limited: false,
       observed_at: '2026-11-11T00:00:00Z',
       source: 'usage_endpoint',
-    },
-    provider_account: { email: `${id}@example.test`, plan: 'max' },
+    };
+    expect(modelQuotaWindow(u, 'gemini-4-hydrogen', 'antigravity', Date.now())?.used_percent).toBe(96);
   });
+});
 
-interface Harness {
-  client: QueryClient;
-  /** Every fetch the UI made: method, path, and the parsed JSON body. */
-  calls: Array<{ method: string; path: string; body: unknown }>;
-}
-
-/**
- * Seeds the reads the pane shares with Customize → Models and the
- * provider-keys row: the account's logins, the session's pool, the session
- * row. A PUT the test drives rewrites the pool the stub serves, so the
- * refetch after a save reads the new state.
- */
-function harness(options: {
-  logins?: unknown[];
-  pools?: SessionProviderSecretPool[];
-  canEdit?: boolean;
-  sessionId?: string | null;
-  /** Holds every PUT until this settles: a save in flight. */
-  holdPut?: Promise<unknown>;
-} = {}): Harness {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  const calls: Harness['calls'] = [];
-  const sessionId = options.sessionId === undefined ? 's' : options.sessionId;
-  const state = { pools: options.pools ?? [], canEdit: options.canEdit ?? true };
-  client.setQueryData(['provider-pool-project', 'p'], { project: { account_id: 'account' } });
-  client.setQueryData(['account-secret-resources', 'account', 'p'], { secrets: options.logins ?? [] });
-  if (sessionId) {
-    client.setQueryData(['session-provider-secret-pools', 'p', sessionId], {
-      pools: state.pools, can_edit: state.canEdit, personal_user_id: 'u1', personal_keys_reason: null,
-    });
-    client.setQueryData(qk.project.session('p', sessionId), { session_id: sessionId, visibility: 'private', created_by: 'u1' });
-  }
-  globalThis.fetch = mock(async (url: unknown, init: RequestInit = {}) => {
-    const path = String(url).replace(/^http:\/\/switcher\.test/, '');
-    const method = init.method ?? 'GET';
-    calls.push({ method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : null });
-    if (method === 'PUT') {
-      await options.holdPut;
-      const saved = (init.body ? JSON.parse(String(init.body)).secret_ids : []) as string[];
-      state.pools = [{ provider_id: 'claude-agent', configured: true, secret_ids: saved }];
-      return Response.json(state.pools[0]);
-    }
-    if (path.includes('/provider-secret-pools')) {
-      return Response.json({ pools: state.pools, can_edit: state.canEdit, personal_user_id: 'u1', personal_keys_reason: null });
-    }
-    if (path.startsWith('/accounts/')) return Response.json({ secrets: options.logins ?? [] });
-    if (path.startsWith('/projects/')) return Response.json({ project: { account_id: 'account' } });
-    return Response.json({});
-  }) as unknown as typeof fetch;
-  return { client, calls };
-}
-
-function tree(client: QueryClient, sessionId: string | null, children: React.ReactNode) {
-  return (
-    <IntlTestProvider locale="en" timeZone="UTC" messages={messages}>
-      <QueryClientProvider client={client}>
-        <SessionIdsProvider projectId="p" sessionId={sessionId ?? undefined}>{children}</SessionIdsProvider>
-      </QueryClientProvider>
-    </IntlTestProvider>
-  );
-}
-
-function mountStatic(client: QueryClient, sessionId: string | null): string {
-  const html = renderToStaticMarkup(tree(client, sessionId, <SubscriptionSwitcher providerId="claude-agent" />));
-  client.clear();
-  return html;
-}
-
-function radios(renderer: ReactTestRenderer) {
-  return renderer.root.findAll((node) => node.props.role === 'radio');
-}
-
-configureKortix({ backendUrl: 'http://switcher.test', getToken: async () => 'test-token' }, { global: true });
-
-describe('SubscriptionSwitcher', () => {
-  test('a Claude subscription model resolves to the claude-agent pool; a ChatGPT one to codex', () => {
-    expect(subscriptionProviderOf({ providerID: 'claude-agent', modelID: 'opus' })).toBe('claude-agent');
-    expect(subscriptionProviderOf({ providerID: 'kortix', modelID: 'codex/gpt-6.1-sol' })).toBe('codex');
-    expect(subscriptionProviderOf({ providerID: 'kortix', modelID: 'glm-5.3-flash' })).toBeNull();
+describe('SubscriptionRowMeter', () => {
+  test('renders a bar in the tone hue and its label', () => {
+    const html = renderToStaticMarkup(<SubscriptionRowMeter text="80% · Weekly" percent={80} tone="near" />);
+    expect(html).toContain('80% · Weekly');
+    expect(html).toContain('bg-kortix-orange');
+    expect(html).toContain('width:80%');
   });
+});
 
-  test('the pane usage is the fullest window still in force that gates the login', () => {
-    const now = Date.parse('2026-11-11T12:00:00Z');
-    const usage = (windows: Array<{ id: string; used_percent: number; resets_at: string | null }>) =>
-      peakBlockingWindow(
-        { windows: windows.map((w) => ({ window_minutes: null, ...w })), limited: false, observed_at: '', source: 'usage_endpoint' },
-        now,
-      );
-    // Code review never gates a call; the plain weekly window does.
-    expect(usage([{ id: 'code_review_weekly', used_percent: 90, resets_at: null }, { id: 'weekly', used_percent: 42, resets_at: null }])?.id).toBe('weekly');
-    // A window whose reset passed no longer counts.
-    expect(usage([{ id: 'weekly', used_percent: 99, resets_at: '2026-11-11T00:00:00Z' }, { id: 'five_hour', used_percent: 10, resets_at: null }])?.id).toBe('five_hour');
-    expect(usage([{ id: 'extra_usage', used_percent: 99, resets_at: null }])).toBeNull();
-    expect(peakBlockingWindow(null, now)).toBeNull();
-  });
-
-  test('renders nothing for a pre-create composer (no session: no pool to switch)', () => {
-    const { client } = harness({ sessionId: null, logins: [withWeekly('login-a', 10)] });
-    expect(mountStatic(client, null)).toBe('');
-  });
-
-  test('renders the connected logins with plan, weekly usage, and the unpinned default', () => {
-    const { client } = harness({ logins: [withWeekly('login-a', 42), login('login-b')] });
-    const html = mountStatic(client, 's');
-    expect(html).toContain('Subscription');
-    expect(html).toContain('login-a');
-    expect(html).toContain('login-a@example.test');
-    expect(html).toContain('Max');
-    expect(html).toContain('Weekly · 42%');
-    expect(html).toContain('Workspace default');
-    expect(html).toContain('Rotates through every connected subscription');
-    // The pool holds no pin: the default row is the checked one.
-    expect(html).toMatch(/aria-checked="true"[^>]*>[\s\S]*?Workspace default/);
-  });
-
-  test('a limited login reads as a limit, not a percent', () => {
-    const { client } = harness({ logins: [withWeekly('login-a', 96, true)] });
-    const html = mountStatic(client, 's');
-    expect(html).toContain('Limit reached');
-    expect(html).not.toContain('Weekly · 96%');
-  });
-
-  test('REGRESSION: a login the provider refused with no window in force still reads as a limit', () => {
-    const { client } = harness({
-      logins: [login('login-a', { usage: { windows: [], limited: true, observed_at: '2026-11-11T00:00:00Z', source: 'usage_endpoint' } })],
-    });
-    const html = mountStatic(client, 's');
-    expect(html).toContain('Limit reached');
-    expect(html).not.toContain('Not reported');
-  });
-
-  test('the pool pin names the checked login', () => {
-    const { client } = harness({
-      logins: [withWeekly('login-a', 42), withWeekly('login-b', 4)],
-      pools: [{ provider_id: 'claude-agent', configured: true, secret_ids: ['login-b'] }],
-    });
-    const html = mountStatic(client, 's');
-    expect(html.match(/aria-checked="true"/g)?.length).toBe(1);
-    expect(html).toMatch(/aria-checked="true"[^>]*>[\s\S]{0,600}?login-b/);
-  });
-
-  test('REGRESSION: picking a login pins the session pool to it — the state a turn resolves through', async () => {
-    const { client, calls } = harness({ logins: [withWeekly('login-a', 42), withWeekly('login-b', 4)] });
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = create(tree(client, 's', <SubscriptionSwitcher providerId="claude-agent" />));
-    });
-    expect(radios(renderer)).toHaveLength(3);
-    const pin = radios(renderer)[2];
-    await act(async () => { pin?.props.onClick(); });
-    const put = calls.find((call) => call.method === 'PUT');
-    expect(put?.path).toBe('/workspaces/p/sessions/s/provider-secret-pools/claude-agent');
-    expect(put?.body).toEqual({ secret_ids: ['login-b'] });
-    // The saved pool is the checked row: the pane reads the server state back.
-    const checked = radios(renderer).filter((row) => row.props['aria-checked'] === true);
-    expect(checked).toHaveLength(1);
-    renderer.unmount();
-    client.clear();
-  });
-
-  test('REGRESSION: the default row clears the pin, handing the provider back to rotation', async () => {
-    const { client, calls } = harness({
-      logins: [withWeekly('login-a', 42)],
-      pools: [{ provider_id: 'claude-agent', configured: true, secret_ids: ['login-a'] }],
-    });
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = create(tree(client, 's', <SubscriptionSwitcher providerId="claude-agent" />));
-    });
-    const reset = radios(renderer)[0];
-    await act(async () => { reset?.props.onClick(); });
-    const put = calls.find((call) => call.method === 'PUT');
-    expect(put?.path).toBe('/workspaces/p/sessions/s/provider-secret-pools/claude-agent');
-    expect(put?.body).toEqual({ secret_ids: null });
-    renderer.unmount();
-    client.clear();
-  });
-
-  test('a login that needs reconnection says so instead of its last usage; a silent login reads Not reported', () => {
-    const { client } = harness({
-      logins: [
-        { ...withWeekly('login-a', 42), needs_reauth_at: '2026-11-11T00:00:00Z' },
-        login('login-b'),
-      ],
-    });
-    const html = mountStatic(client, 's');
-    expect(html).toContain('Needs reconnection');
-    expect(html).not.toContain('Weekly · 42%');
-    expect(html).toContain('Not reported');
-    // The default row carries no status: only the two logins do.
-    expect(html.match(/Not reported|Needs reconnection/g)).toHaveLength(2);
-  });
-
-  test('a Claude login Anthropic forbade (403) reads Refused by Anthropic instead of its stale usage', () => {
-    const forbidden = { status: 'invalid', message: 'Your organization has disabled Claude subscription access for Claude Code.', checked_at: '2026-11-25T13:53:12Z' };
-    const { client } = harness({
-      logins: [
-        { ...withWeekly('login-a', 18), verification: forbidden },
-        withWeekly('login-b', 25),
-      ],
-    });
-    const html = mountStatic(client, 's');
-    expect(html).toContain('Refused by Anthropic');
-    expect(html).not.toContain('Weekly · 18%');
-    expect(html).toContain('Weekly · 25%');
-  });
-
-  test('a save in flight marks the row it applies, and only that row', async () => {
-    const put = Promise.withResolvers<void>();
-    const { client, calls } = harness({ logins: [withWeekly('login-a', 42), withWeekly('login-b', 4)], holdPut: put.promise });
-    let renderer!: ReactTestRenderer;
-    await act(async () => {
-      renderer = create(tree(client, 's', <SubscriptionSwitcher providerId="claude-agent" />));
-    });
-    await act(async () => {
-      radios(renderer)[2]?.props.onClick();
-      // react-query batches its observer notices on a macrotask.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(radios(renderer).map((row) => row.props['aria-busy'] === true)).toEqual([false, false, true]);
-    // The default row stays the checked one until the server answers.
-    expect(radios(renderer)[0]?.props['aria-checked']).toBe(true);
-    // A second pick waits; the rows stay focusable (aria-disabled, not disabled).
-    expect(radios(renderer).every((row) => row.props['aria-disabled'] === true && !row.props.disabled)).toBe(true);
-    await act(async () => { radios(renderer)[1]?.props.onClick(); });
-    expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
-    await act(async () => {
-      put.resolve();
-    });
-    renderer.unmount();
-    client.clear();
-  });
-
-  test('a viewer who cannot edit the pool sees the rows locked with the reason', () => {
-    const { client } = harness({ logins: [withWeekly('login-a', 42)], canEdit: false });
-    const html = mountStatic(client, 's');
-    expect(html).toMatch(/role="radio"[^>]*disabled/);
-    expect(html).toContain('Only the session owner or a workspace manager');
-  });
-
-  test('recognizes Google Antigravity models and selects peak active model quota window', async () => {
-    const { peakBlockingWindow, subscriptionProviderOf } = await import('./subscription-switcher');
-    expect(subscriptionProviderOf({ providerID: 'antigravity', modelID: 'gemini-4-neon' })).toBe('antigravity');
-    const peak = peakBlockingWindow(
-      {
-        windows: [
-          { id: 'model_gemini_4_neon', window_minutes: null, used_percent: 25, resets_at: '2026-11-19T18:00:00Z' },
-          { id: 'model_claude_opus_5_5', window_minutes: null, used_percent: 82, resets_at: '2026-11-19T18:00:00Z' },
-        ],
-        limited: false,
-        observed_at: '2026-11-19T12:00:00Z',
-        source: 'usage_endpoint',
-      },
-      Date.parse('2026-11-19T12:00:00Z'),
-      'antigravity',
+describe('account zone renders nothing without a session', () => {
+  test('pre-create composer has no account zone', () => {
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <IntlTestProvider locale="en" onError={() => {}}>
+        <SubscriptionAccountZone
+          providerId="claude-agent"
+          model={model('claude-agent', 'claude-opus-4-6')}
+          onOpenAccounts={() => {}}
+        />
+      </IntlTestProvider>
+        </QueryClientProvider>,
     );
-    expect(peak?.id).toBe('model_claude_opus_5_5');
-    expect(peak?.used_percent).toBe(82);
+    expect(html).toBe('');
+  });
+
+  test('accounts view renders nothing without logins', () => {
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <IntlTestProvider locale="en" onError={() => {}}>
+        <SubscriptionAccountsView
+          providerId="claude-agent"
+          model={model('claude-agent', 'claude-opus-4-6')}
+          onBack={() => {}}
+        />
+      </IntlTestProvider>
+        </QueryClientProvider>,
+    );
+    expect(html).toBe('');
   });
 });

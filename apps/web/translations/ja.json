@@ -2219,7 +2219,16 @@
       "fast": "Fastest for quick answers",
       "balanced": "Most efficient for simpler tasks",
       "general": "For complex work and everyday tasks"
-    }
+    },
+    "accountView": "接続済みアカウント",
+    "chooseAccount": "このワークスペースで使うアカウントを選択",
+    "quotaFor": "{model} のクォータを表示",
+    "connectAnother": "別のアカウントを接続",
+    "usageDetails": "使用状況の詳細",
+    "showUnavailable": "利用不可のモデルを表示",
+    "hideUnavailable": "利用不可のモデルを非表示",
+    "unavailable": "利用不可",
+    "autoEffort": "自動"
   },
   "sessionScope": {
     "resetDefault": "デフォルトに戻す",
@@ -27105,7 +27114,16 @@
     "loadFailed": "使用状況を読み込めませんでした。",
     "rowSomeLimitedBack": "{total} 件中 {limited} 件が上限 · 次の再開 {time}",
     "weeklyAll": "週間 · 全モデル",
-    "notReported": "未報告"
+    "notReported": "未報告",
+    "previousAccount": "前のアカウント",
+    "nextAccount": "次のアカウント",
+    "activeAccount": "アクティブなアカウント · {count} 件中 {index} 件目",
+    "activeAccountRotating": "アクティブなアカウント · ワークスペースのデフォルト",
+    "quotaUsed": "{model} のクォータ使用量",
+    "quotaLeft": "残り {percent}%",
+    "exhausted": "上限に達しました",
+    "resets": "{time} にリセット",
+    "active": "アクティブ"
   },
   "gatewayRouting": {
     "exceptions": "例外",

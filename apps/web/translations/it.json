@@ -2219,7 +2219,16 @@
       "fast": "Fastest for quick answers",
       "balanced": "Most efficient for simpler tasks",
       "general": "For complex work and everyday tasks"
-    }
+    },
+    "accountView": "Account collegati",
+    "chooseAccount": "Scegli l’account usato da questo spazio di lavoro",
+    "quotaFor": "Quota mostrata per {model}",
+    "connectAnother": "Collega un altro account",
+    "usageDetails": "Dettagli di utilizzo",
+    "showUnavailable": "Mostra modelli non disponibili",
+    "hideUnavailable": "Nascondi modelli non disponibili",
+    "unavailable": "Non disponibile",
+    "autoEffort": "Auto"
   },
   "sessionScope": {
     "resetDefault": "Ripristina predefinito",
@@ -27105,7 +27114,16 @@
     "loadFailed": "Impossibile caricare l'utilizzo.",
     "rowSomeLimitedBack": "{limited} di {total} al limite · prossimo ritorno {time}",
     "weeklyAll": "Settimanale · tutti i modelli",
-    "notReported": "Non segnalato"
+    "notReported": "Non segnalato",
+    "previousAccount": "Account precedente",
+    "nextAccount": "Account successivo",
+    "activeAccount": "Account attivo · {index} di {count}",
+    "activeAccountRotating": "Account attivo · predefinito dello spazio",
+    "quotaUsed": "Quota di {model} usata",
+    "quotaLeft": "{percent}% rimanente",
+    "exhausted": "Esaurito",
+    "resets": "Si azzera {time}",
+    "active": "Attivo"
   },
   "gatewayRouting": {
     "exceptions": "Eccezioni",

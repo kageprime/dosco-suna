@@ -2,8 +2,6 @@
 
 import type { FlatModel } from '@kortix/sdk/react';
 import {
-  CaretDownIcon,
-  CaretRightIcon,
   CheckIcon,
   GaugeIcon,
   InfoIcon,
@@ -11,7 +9,6 @@ import {
   StarIcon,
 } from '@phosphor-icons/react';
 import {
-  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -25,23 +22,12 @@ import { useTranslations } from '../../i18n';
 import { MODEL_SELECTOR_PROVIDER_IDS, ProviderLogo } from '../../internal/lib/provider-branding';
 import { cn } from '../../lib/utils';
 import { foreignDialogOpen, openDialogs } from '../../lib/z-stack';
-import { CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '../../primitives/command';
+import { CommandGroup, CommandInput, CommandItem, CommandList } from '../../primitives/command';
 import Loading from '../../primitives/loading';
 import { Tag } from '../../primitives/tag';
 import { effortLabel } from '../composer/reasoning-effort-selector';
-import {
-  buildPickerSections,
-  isPickerGroupOpen,
-  modelItemValue,
-  pickerGroupId,
-  pickerGroupLabel,
-} from './model-grouping';
-import {
-  isAntigravitySubscriptionModel,
-  isSubscriptionModel,
-  pickerModelName,
-  shouldShowFreeTag,
-} from './model-tags';
+import { modelItemValue, pickerGroupId, pickerGroupLabel } from './model-grouping';
+import { pickerModelName, shouldShowFreeTag } from './model-tags';
 
 type ModelRef = { providerID: string; modelID: string };
 
@@ -61,8 +47,12 @@ function modelEffortChoices(model: FlatModel): string[] {
   return Array.from(new Set(keys.filter((v) => typeof v === 'string' && v.length > 0)));
 }
 
+/** A model the provider says cannot run a turn right now (quota, deprecation). */
+const isUnavailableModel = (model: FlatModel) =>
+  model.unavailable === true || model.badge === 'unavailable';
+
 export interface ModelPickerPanelProps {
-  /** Every pickable model with no search applied: the rail and the tabs read these. */
+  /** Every pickable model with no search applied: groups and shortcuts read these. */
   browseModels: FlatModel[];
   /**
    * Every model the member may pick, before the default-view curation. Favorites
@@ -74,10 +64,10 @@ export interface ModelPickerPanelProps {
   searchModels: FlatModel[];
   search: string;
   onSearchChange: (value: string) => void;
-  /** Controls at the right end of the header/search bar (connect, manage). */
+  /** Controls at the right end of the search field (connect, manage). */
   searchRight?: ReactNode;
   selected: ModelRef | null;
-  /** Workspace default model, prioritized alongside favorites in the primary list. */
+  /** Workspace default model, tagged in the list so it stays identifiable. */
   accountDefault?: ModelRef | null;
   onPick: (model: FlatModel) => void;
   isFavorite: (model: ModelRef) => boolean;
@@ -92,34 +82,36 @@ export interface ModelPickerPanelProps {
   onConnectChatGpt?: () => void;
   /** Tag for a model whose provider is not connected. */
   connectLabel: string;
-  /** Active subscription provider when the current model bills to a connected login. */
-  subscriptionProvider?: 'codex' | 'claude-agent' | 'antigravity' | null;
-  /** Present when free-tier members can upgrade from the footer. */
-  onUpgrade?: () => void;
-  /** Opens provider usage / connection management ("View Usage"). */
+  /** Opens provider usage / connection management ("Usage details"). */
   onViewUsage?: () => void;
-  /** Retained for API compatibility. The panel never renders outside its own bounds. */
-  inlineMode?: boolean;
   /**
    * Another dialog opened (the command palette, a modal). The popover sits
    * above every top-level dialog, so it must close rather than float over it.
    */
   onForeignDialog?: () => void;
-  /** Thinking effort for the selected model. */
+  /** Thinking effort for the selected model: the segmented zone under the list. */
   effort?: {
     choices: readonly string[];
     selectedVariant: string | null | undefined;
     onChange: (variant: string | null) => void;
   };
+  /**
+   * The account zone, rendered under the effort zone. The selector owns it: the
+   * footer needs the session and the selected subscription model.
+   */
+  footer?: ReactNode;
+  /** Focus the search field on mount. False in an inline pane that owns focus. */
+  autoFocusSearch?: boolean;
 }
 
 /**
- * Site-themed Model Picker with inline collapsible provider groups:
- * - Inherits Dosco's site font (`font-sans`) and theme tokens (`bg-popover`, `text-foreground`, `bg-hover`, `bg-active`, `Tag`).
- * - Groups models inline by provider (`Dosco`, `Google Antigravity`, `ChatGPT`, …) instead of a top horizontal switcher bar.
- * - Rows display model name, muted inline effort (`Medium`), theme-matched badges (`New`, `Notice`, `Unavailable`), star favorite toggle, and `✓` / `>` affordance.
- * - In-list effort panel (`Low`, `Medium ✓`, `High`, `Extra` / `Auto`) on hover or chevron tap, plus an always-visible inline effort strip.
- * - `View Usage >` footer row.
+ * The model picker: search, a flat list of provider groups, an always-visible
+ * effort zone, and the account footer. One job per zone — the list picks the
+ * model, effort tunes it, the footer names who pays and how much is left.
+ *
+ * Favorites are lifted into their own group and removed from their provider
+ * group, so a starred model appears once. Provider groups never collapse:
+ * search and the default-view curation keep a large catalog short.
  */
 export function ModelPickerPanel({
   browseModels,
@@ -129,6 +121,7 @@ export function ModelPickerPanel({
   onSearchChange,
   searchRight,
   selected,
+  accountDefault,
   onPick,
   isFavorite,
   setFavorite,
@@ -139,21 +132,18 @@ export function ModelPickerPanel({
   connectLabel,
   onViewUsage,
   effort,
+  footer,
+  autoFocusSearch = false,
   onForeignDialog,
 }: ModelPickerPanelProps) {
   const t = useTranslations('modelSelector');
   const tPooled = useTranslations('pooledSecrets');
 
-  const favorites = useMemo(() => pickableModels.filter(isFavorite), [pickableModels, isFavorite]);
-  const [toggledGroups, setToggledGroups] = useState<Map<string, boolean>>(() => new Map());
-  const [searchOpen, setSearchOpen] = useState(false);
-
+  const [showUnavailable, setShowUnavailable] = useState(false);
   const searching = search.trim().length > 0;
-  const showSearchInput = searchOpen || searching || browseModels.length > 10;
 
   // Mounted only while the popover is open.
   const rootRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!onForeignDialog) return;
@@ -171,76 +161,36 @@ export function ModelPickerPanel({
     return () => observer.disconnect();
   }, [onForeignDialog]);
 
-  // Apply deferred variant selection immediately after switching to a different model.
-  const pendingEffortRef = useRef<{ model: ModelRef; variant: string | null } | null>(null);
-  useEffect(() => {
-    const pending = pendingEffortRef.current;
-    if (!pending || !selected || !effort?.onChange) return;
-    if (sameModel(selected, pending.model)) {
-      pendingEffortRef.current = null;
-      effort.onChange(pending.variant);
-    }
-  }, [selected, effort]);
-
-  const [submenu, setSubmenu] = useState<{ model: FlatModel; top: number } | null>(null);
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearCloseTimer = useCallback(() => {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleCloseSubmenu = useCallback(() => {
-    clearCloseTimer();
-    closeTimerRef.current = setTimeout(() => {
-      setSubmenu(null);
-    }, 140);
-  }, [clearCloseTimer]);
-
-  useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
-
-  const openSubmenuForRow = useCallback(
-    (model: FlatModel, rowEl: HTMLElement | null) => {
-      clearCloseTimer();
-      const choices = modelEffortChoices(model);
-      if (choices.length === 0 || model.unavailable || model.available === false) {
-        setSubmenu(null);
-        return;
-      }
-      const rootHeight = rootRef.current?.offsetHeight ?? 320;
-      const listOffset = listRef.current?.offsetTop ?? 36;
-      const scrollTop = listRef.current?.scrollTop ?? 0;
-      const rawTop = rowEl ? listOffset + rowEl.offsetTop - scrollTop : listOffset;
-      const estimatedMenuHeight = choices.length * 32 + 20;
-      const clampedTop = Math.max(4, Math.min(rawTop, Math.max(4, rootHeight - estimatedMenuHeight)));
-      setSubmenu({ model, top: clampedTop });
-    },
-    [clearCloseTimer],
-  );
-
-  const handlePickEffort = useCallback(
-    (targetModel: FlatModel, variant: string | null) => {
-      if (sameModel(selected, targetModel)) {
-        effort?.onChange(variant);
-      } else {
-        pendingEffortRef.current = {
-          model: { providerID: targetModel.providerID, modelID: targetModel.modelID },
-          variant,
-        };
-        onPick(targetModel);
-      }
-      setSubmenu(null);
-    },
-    [selected, effort, onPick],
-  );
-
   const rows = searching ? searchModels : browseModels;
+
+  /**
+   * Unavailable rows hide behind the toggle, like the design. The selected
+   * model is exempt: hiding it would take the check off screen while the
+   * trigger above still names it. `available: false` is NOT this state — that
+   * model is offered but needs a connection, and its row is the way to open it.
+   */
+  const visibleRows = useMemo(
+    () =>
+      rows.filter(
+        (model) => showUnavailable || !isUnavailableModel(model) || sameModel(selected, model),
+      ),
+    [rows, showUnavailable, selected],
+  );
+
+  const hasUnavailable = useMemo(() => rows.some(isUnavailableModel), [rows]);
+
+  const favoriteRows = useMemo(
+    () => (searching ? [] : visibleRows.filter(isFavorite)),
+    [searching, visibleRows, isFavorite],
+  );
 
   const sections = useMemo(() => {
     const groups = new Map<string, { providerID: string; providerName: string; models: FlatModel[] }>();
-    for (const model of rows) {
+    for (const model of visibleRows) {
+      // A favorite leaves its provider group while the Favorites group is on
+      // screen; during a search the favorites group is off, so every hit stays
+      // under its provider heading.
+      if (!searching && isFavorite(model)) continue;
       const groupID = pickerGroupId(model);
       const existing = groups.get(groupID);
       if (existing) {
@@ -261,98 +211,62 @@ export function ModelPickerPanel({
       if (ai >= 0 && bi >= 0) return ai - bi;
       return a.providerName.localeCompare(b.providerName);
     });
-    return buildPickerSections(orderedGroups);
-  }, [rows]);
+    return orderedGroups;
+  }, [visibleRows, searching, isFavorite]);
 
-  const showChatGptConnect = !searching && !!onConnectChatGpt && !sections.some((s) => s.id === 'chatgpt');
-  const collapsibleSections = sections.length > 1;
+  const showChatGptConnect =
+    !searching && !!onConnectChatGpt && !sections.some((section) => section.providerID === 'chatgpt');
 
-  const shortcutModels = useMemo(() => {
-    const visible: FlatModel[] = [];
-    if (!searching && favorites.length > 0) visible.push(...favorites);
-    sections.forEach((section, index) => {
-      const open =
-        !collapsibleSections ||
-        isPickerGroupOpen({
-          groupIndex: index,
-          groupProviderID: section.id,
-          hasSearch: searching,
-          containsSelected: section.models.some((m) => sameModel(selected, m)),
-          totalGroups: sections.length,
-          toggled: toggledGroups,
-        });
-      if (open) visible.push(...section.models);
-    });
-    return visible;
-  }, [searching, favorites, sections, collapsibleSections, selected, toggledGroups]);
+  const shortcutModels = useMemo(
+    () => [...favoriteRows, ...sections.flatMap((section) => section.models)],
+    [favoriteRows, sections],
+  );
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === '/' && !showSearchInput) {
-      event.preventDefault();
-      setSearchOpen(true);
-      return;
-    }
     if (!(IS_MAC ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey) return;
     if (!/^[1-9]$/.test(event.key)) return;
     const model = shortcutModels[Number(event.key) - 1];
-    if (!model || model.unavailable) return;
+    if (!model || isUnavailableModel(model)) return;
     event.preventDefault();
     event.stopPropagation();
     onPick(model);
   };
 
-  // Determine active effort submenu choices
-  const submenuChoices = useMemo(() => {
-    if (!submenu) return [];
-    const rawChoices = modelEffortChoices(submenu.model);
-    if (rawChoices.length === 0) return [];
-    const isAg = isAntigravitySubscriptionModel(submenu.model);
-    const items: Array<{ value: string | null; label: string }> = [];
-    if (!isAg && !submenu.model.defaultEffort) {
-      items.push({ value: null, label: 'Auto' });
-    }
-    for (const choice of rawChoices) {
-      items.push({ value: choice, label: effortLabel(choice) });
-    }
-    return items;
-  }, [submenu]);
-
-  const submenuCurrentEffort = useMemo(() => {
-    if (!submenu) return null;
-    if (sameModel(selected, submenu.model)) {
-      if (effort?.selectedVariant) return effort.selectedVariant;
-    }
-    return submenu.model.defaultEffort ?? null;
-  }, [submenu, selected, effort?.selectedVariant]);
-
-  const renderModelRow = (model: FlatModel, scope: 'pinned' | 'model', keyPrefix: string) => {
-    const key = modelKey(model);
-    const rowIsSelected = sameModel(selected, model);
-    const rowHasSubmenu = submenu ? modelKey(submenu.model) === key : false;
-    return (
-      <PickerRow
-        key={`${keyPrefix}:${key}`}
-        model={model}
-        scope={scope}
-        isSelected={rowIsSelected}
-        isSubmenuOpen={rowHasSubmenu}
-        selectedEffort={rowIsSelected ? (effort?.selectedVariant ?? model.defaultEffort ?? null) : (model.defaultEffort ?? null)}
-        favorite={isFavorite(model)}
-        onToggleFavorite={(on) => setFavorite(model, on)}
-        onSelect={() => {
-          if (model.unavailable) return;
-          onPick(model);
-        }}
-        onHoverRow={(el) => openSubmenuForRow(model, el)}
-        onLeaveRow={scheduleCloseSubmenu}
-        onToggleSubmenu={(el) => {
-          if (rowHasSubmenu) setSubmenu(null);
-          else openSubmenuForRow(model, el);
-        }}
-        connectLabel={connectLabel}
-      />
+  const onEffortKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' || event.key === 'Tab') return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const radios = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
     );
-  };
+    const index = radios.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      event.key === 'ArrowRight' || event.key === 'ArrowDown'
+        ? (index + 1) % radios.length
+        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+          ? (index - 1 + radios.length) % radios.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? radios.length - 1
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    radios[next]?.focus();
+  }, []);
+
+  const renderModelRow = (model: FlatModel, keyPrefix: string) => (
+    <PickerRow
+      key={`${keyPrefix}:${modelKey(model)}`}
+      model={model}
+      isSelected={sameModel(selected, model)}
+      isAccountDefault={sameModel(accountDefault, model)}
+      favorite={isFavorite(model)}
+      onToggleFavorite={(on) => setFavorite(model, on)}
+      onSelect={() => onPick(model)}
+      connectLabel={connectLabel}
+    />
+  );
 
   let body: ReactNode;
   if (loading) {
@@ -368,114 +282,73 @@ export function ModelPickerPanel({
   } else {
     body = (
       <>
-        {!searching && favorites.length > 0 ? (
-          <>
-            <CommandGroup
-              heading={
-                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <StarIcon weight="fill" className="size-3 text-kortix-orange" />
-                  <span>{t('favorites')}</span>
-                </span>
-              }
-              forceMount
-              className="p-0.5"
-            >
-              {favorites.map((model) => renderModelRow(model, 'pinned', 'fav'))}
-            </CommandGroup>
-            <CommandSeparator />
-          </>
+        {favoriteRows.length > 0 ? (
+          <CommandGroup
+            heading={
+              <span className="text-muted-foreground flex items-center gap-1.5 font-medium">
+                <StarIcon weight="fill" className="text-kortix-orange size-3" />
+                <span>{t('favorites')}</span>
+              </span>
+            }
+            forceMount
+            className="p-0.5"
+          >
+            {favoriteRows.map((model) => renderModelRow(model, 'fav'))}
+          </CommandGroup>
         ) : null}
 
-        {sections.map((section, sectionIndex) => {
-          const selectedInSection = section.models.find((m) => sameModel(selected, m));
-          const open =
-            !collapsibleSections ||
-            isPickerGroupOpen({
-              groupIndex: sectionIndex,
-              groupProviderID: section.id,
-              hasSearch: searching,
-              containsSelected: !!selectedInSection,
-              totalGroups: sections.length,
-              toggled: toggledGroups,
-            });
-          const toggle = () =>
-            setToggledGroups((prev) => new Map(prev).set(section.id, !open));
+        {sections.map((section) => (
+          <CommandGroup
+            key={section.providerID}
+            heading={
+              <span className="text-muted-foreground flex items-center gap-1.5 font-medium">
+                <ProviderLogo
+                  providerID={section.providerID}
+                  name={section.providerName}
+                  size="xs"
+                  className="size-3.5 shrink-0 rounded-none bg-transparent opacity-80"
+                />
+                <span className="truncate">{section.providerName}</span>
+              </span>
+            }
+            forceMount
+            className="p-0.5"
+          >
+            {section.models.map((model) => renderModelRow(model, section.providerID))}
+          </CommandGroup>
+        ))}
 
-          return (
-            <Fragment key={section.id}>
-              {sectionIndex > 0 && <CommandSeparator />}
-              <CommandGroup forceMount className="p-0.5">
-                {collapsibleSections ? (
-                  <CommandItem
-                    value={`section-${section.id}`}
-                    onSelect={toggle}
-                    onMouseEnter={() => setSubmenu(null)}
-                    className="cursor-pointer py-1.5"
-                  >
-                    {open ? (
-                      <CaretDownIcon className="text-muted-foreground size-3.5 shrink-0" />
-                    ) : (
-                      <CaretRightIcon className="text-muted-foreground size-3.5 shrink-0" />
-                    )}
-                    <ProviderLogo
-                      providerID={section.providerID}
-                      name={section.label}
-                      size="xs"
-                      className="size-4 shrink-0 rounded-none bg-transparent"
-                    />
-                    <span className="min-w-0 truncate text-sm font-medium text-foreground">
-                      {section.label}
-                    </span>
-                    <span className="flex-1" />
-                    {section.models.some(isSubscriptionModel) ? (
-                      <Tag>{t('included')}</Tag>
-                    ) : null}
-                    {!open && selectedInSection ? (
-                      <>
-                        <span className="text-muted-foreground min-w-0 truncate text-xs">
-                          {pickerModelName(selectedInSection)}
-                        </span>
-                        <CheckIcon className="text-foreground size-3.5 shrink-0" />
-                      </>
-                    ) : !open ? (
-                      <span className="text-muted-foreground text-xs tabular-nums">
-                        {section.models.length}
-                      </span>
-                    ) : null}
-                  </CommandItem>
-                ) : null}
-
-                {open
-                  ? section.models.map((model) => renderModelRow(model, 'model', section.id))
-                  : null}
-              </CommandGroup>
-            </Fragment>
-          );
-        })}
+        {!searching && hasUnavailable ? (
+          <button
+            type="button"
+            onClick={() => setShowUnavailable((value) => !value)}
+            onKeyDown={keepKeyOnButton}
+            aria-pressed={showUnavailable}
+            className="text-muted-foreground hover:text-foreground w-full cursor-pointer px-2.5 py-1.5 text-left text-xs transition-colors"
+          >
+            {showUnavailable ? t('hideUnavailable') : t('showUnavailable')}
+          </button>
+        ) : null}
 
         {showChatGptConnect ? (
-          <>
-            {sections.length > 0 && <CommandSeparator />}
-            <CommandGroup forceMount className="p-0.5">
-              <CommandItem
-                value="connect-chatgpt"
-                onSelect={onConnectChatGpt}
-                onMouseEnter={() => setSubmenu(null)}
-                className="cursor-pointer justify-between gap-2 py-1.5 text-sm"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <ProviderLogo
-                    providerID="chatgpt"
-                    name="ChatGPT"
-                    size="xs"
-                    className="size-4 shrink-0 rounded-none bg-transparent"
-                  />
-                  <span className="truncate font-medium text-foreground">ChatGPT</span>
-                </span>
-                <Tag>{tPooled('connectChatGpt')}</Tag>
-              </CommandItem>
-            </CommandGroup>
-          </>
+          <CommandGroup forceMount className="p-0.5">
+            <CommandItem
+              value="connect-chatgpt"
+              onSelect={onConnectChatGpt}
+              className="h-9 cursor-pointer justify-between gap-2 px-2 text-sm"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <ProviderLogo
+                  providerID="chatgpt"
+                  name="ChatGPT"
+                  size="xs"
+                  className="size-4 shrink-0 rounded-none bg-transparent"
+                />
+                <span className="text-foreground truncate font-medium">ChatGPT</span>
+              </span>
+              <Tag>{tPooled('connectChatGpt')}</Tag>
+            </CommandItem>
+          </CommandGroup>
         ) : null}
       </>
     );
@@ -486,42 +359,22 @@ export function ModelPickerPanel({
       ref={rootRef}
       className="bg-popover text-popover-foreground relative flex min-w-0 flex-col overflow-hidden rounded-md font-sans"
       onKeyDown={onKeyDown}
-      onMouseLeave={scheduleCloseSubmenu}
     >
-      {/* Clean Header ("Model" + subtle Search toggle + optional connect/manage actions) */}
-      <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1">
-        <span className="text-muted-foreground text-xs font-medium tracking-tight">Model</span>
-        <div className="flex items-center gap-0.5">
-          {!showSearchInput && (
-            <button
-              type="button"
-              aria-label={t('search')}
-              onClick={() => setSearchOpen(true)}
-              className="text-muted-foreground hover:bg-hover hover:text-foreground flex size-6 cursor-pointer items-center justify-center rounded-md transition-colors"
-            >
-              <MagnifyingGlassIcon className="size-3.5" />
-            </button>
-          )}
-          {searchRight}
-        </div>
+      <div className="border-border/60 border-b p-2">
+        <CommandInput
+          compact
+          autoFocus={autoFocusSearch}
+          placeholder={t('search')}
+          value={search}
+          onValueChange={onSearchChange}
+          wrapperClassName="h-9 gap-2 rounded-md border-b-0 bg-hover px-2.5 focus-within:ring-1 focus-within:ring-ring"
+          className="h-9 py-1 text-sm"
+          leftElement={<MagnifyingGlassIcon className="text-muted-foreground size-3.5 shrink-0" />}
+          rightElement={searchRight}
+        />
       </div>
 
-      {/* Expandable / multi-catalog Search Input */}
-      {showSearchInput ? (
-        <div className="border-border/60 border-b">
-          <CommandInput
-            compact
-            placeholder={t('search')}
-            value={search}
-            onValueChange={onSearchChange}
-            autoFocus={searchOpen}
-          />
-        </div>
-      ) : null}
-
-      {/* Scrollable Inline Provider Groups (zero visible scrollbars) */}
       <CommandList
-        ref={listRef}
         className={cn(
           SCROLLBAR_HIDE_CLASS,
           'max-h-[300px] min-h-0 flex-1 overflow-y-auto px-1 py-1',
@@ -530,44 +383,35 @@ export function ModelPickerPanel({
         {body}
       </CommandList>
 
-      {/* Inline effort strip */}
-      {effort && effort.choices.length > 0 && (
-        <div className="border-border/60 flex items-center justify-between gap-1.5 border-t px-2.5 py-1.5 text-xs">
-          <span className="text-muted-foreground shrink-0 text-xs font-medium">{t('thinking')}</span>
-          <div className={cn(SCROLLBAR_HIDE_CLASS, 'flex items-center gap-1 overflow-x-auto')}>
-            <button
-              type="button"
-              onClick={() => effort.onChange(null)}
-              className={cn(
-                'h-6 shrink-0 cursor-pointer rounded-md px-2 text-xs transition-colors outline-none',
-                effort.selectedVariant == null
-                  ? 'bg-active text-foreground font-medium'
-                  : 'text-muted-foreground hover:bg-hover hover:text-foreground',
-              )}
-            >
-              Auto
-            </button>
+      {effort && effort.choices.length > 0 ? (
+        <div className="border-border/60 flex items-center justify-between gap-3 border-t px-3 py-2">
+          <span className="text-muted-foreground shrink-0 text-xs font-medium">{t('effort')}</span>
+          <div
+            role="radiogroup"
+            aria-label={t('effort')}
+            onKeyDown={onEffortKeyDown}
+            className="bg-hover flex shrink-0 items-center gap-0.5 rounded-md p-0.5"
+          >
+            <EffortOption
+              label={t('autoEffort')}
+              active={effort.selectedVariant == null}
+              onSelect={() => effort.onChange(null)}
+            />
             {effort.choices.map((choice) => (
-              <button
+              <EffortOption
                 key={choice}
-                type="button"
-                onClick={() => effort.onChange(choice)}
-                className={cn(
-                  'h-6 shrink-0 cursor-pointer rounded-md px-2 text-xs capitalize transition-colors outline-none',
-                  effort.selectedVariant === choice
-                    ? 'bg-active text-foreground font-medium'
-                    : 'text-muted-foreground hover:bg-hover hover:text-foreground',
-                )}
-              >
-                {effortLabel(choice)}
-              </button>
+                label={effortLabel(choice)}
+                active={effort.selectedVariant === choice}
+                onSelect={() => effort.onChange(choice)}
+              />
             ))}
           </div>
         </div>
-      )}
+      ) : null}
 
-      {/* Bottom "View Usage" Footer Row */}
-      {onViewUsage ? (
+      {footer}
+
+      {!footer && onViewUsage ? (
         <div className="border-border/60 border-t p-1">
           <button
             type="button"
@@ -577,52 +421,41 @@ export function ModelPickerPanel({
           >
             <span className="flex items-center gap-2">
               <GaugeIcon className="size-3.5 shrink-0" />
-              <span>View Usage</span>
+              <span>{t('usageDetails')}</span>
             </span>
-            <CaretRightIcon className="size-3.5 shrink-0 opacity-70" />
           </button>
         </div>
       ) : null}
-
-      {/* In-list effort panel: no nested floating card or clipping boundary. */}
-      {submenu && submenuChoices.length > 0 ? (
-        <div
-          role="menu"
-          aria-label={`${pickerModelName(submenu.model)} reasoning effort`}
-          onMouseEnter={clearCloseTimer}
-          onMouseLeave={scheduleCloseSubmenu}
-          className="border-border/60 border-t p-1"
-        >
-          {submenuChoices.map((item) => {
-            const active =
-              item.value === null
-                ? submenuCurrentEffort == null
-                : submenuCurrentEffort === item.value;
-            return (
-              <button
-                key={item.value ?? '__auto__'}
-                type="button"
-                role="menuitemradio"
-                aria-checked={active}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handlePickEffort(submenu.model, item.value);
-                }}
-                className={cn(
-                  'flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 text-left text-sm transition-colors outline-none',
-                  'hover:bg-hover focus-visible:bg-hover',
-                  active ? 'bg-active text-foreground font-medium' : 'text-foreground font-normal',
-                )}
-              >
-                <span>{item.label}</span>
-                {active ? <CheckIcon className="text-foreground size-3.5 shrink-0" /> : null}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
     </div>
+  );
+}
+
+function EffortOption({
+  label,
+  active,
+  onSelect,
+}: {
+  label: string;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      tabIndex={active ? 0 : -1}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={onSelect}
+      className={cn(
+        'h-6 shrink-0 cursor-pointer rounded-sm px-2 text-xs transition-colors outline-none',
+        active
+          ? 'bg-surface text-foreground font-medium shadow-sm'
+          : 'text-muted-foreground hover:text-foreground',
+      )}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -632,68 +465,48 @@ function keepKeyOnButton(event: KeyboardEvent<HTMLButtonElement>) {
 
 function PickerRow({
   model,
-  scope,
   isSelected,
-  isSubmenuOpen,
-  selectedEffort,
+  isAccountDefault,
   favorite,
   onToggleFavorite,
   onSelect,
-  onHoverRow,
-  onLeaveRow,
-  onToggleSubmenu,
   connectLabel,
 }: {
   model: FlatModel;
-  scope: 'pinned' | 'model';
   isSelected: boolean;
-  isSubmenuOpen: boolean;
-  selectedEffort: string | null;
+  isAccountDefault: boolean;
   favorite: boolean;
   onToggleFavorite: (on: boolean) => void;
   onSelect: () => void;
-  onHoverRow: (el: HTMLElement | null) => void;
-  onLeaveRow: () => void;
-  onToggleSubmenu: (el: HTMLElement | null) => void;
   connectLabel: string;
 }) {
   const t = useTranslations('modelSelector');
-  const rowRef = useRef<HTMLDivElement>(null);
+  const unavailable = isUnavailableModel(model);
   const disconnected = model.available === false;
-  const unavailable = model.unavailable === true;
-  const disabledRow = unavailable;
   const groupID = pickerGroupId(model);
   const displayName = pickerModelName(model);
-  const efforts = modelEffortChoices(model);
-  const hasEfforts = efforts.length > 0 && !disabledRow && !disconnected;
-  const effortText = hasEfforts && selectedEffort ? effortLabel(selectedEffort) : null;
-
   const badge = model.badge;
-  const showInfoOnNew = badge === 'new' && !hasEfforts;
 
   return (
     <CommandItem
-      ref={rowRef}
-      value={modelItemValue(scope, model)}
+      value={modelItemValue('model', model)}
       title={model.description || model.modelID}
-      disabled={disabledRow}
+      disabled={unavailable}
       onSelect={() => {
-        if (disabledRow) return;
+        if (unavailable) return;
         onSelect();
       }}
-      onMouseEnter={() => onHoverRow(rowRef.current)}
-      onMouseLeave={onLeaveRow}
       className={cn(
-        'group h-8 justify-between gap-2 rounded-md px-2 text-sm',
-        disabledRow
-          ? 'cursor-not-allowed opacity-50 hover:bg-transparent'
+        'group h-9 justify-between gap-2 rounded-md pl-2.5 pr-1 text-sm',
+        unavailable
+          ? 'cursor-not-allowed opacity-45 hover:bg-transparent'
           : 'cursor-pointer hover:bg-hover [&:not([data-nav=pointer]_*)]:data-[selected=true]:bg-hover',
-        (isSelected || isSubmenuOpen) &&
-          !disabledRow &&
+        isSelected &&
+          !unavailable &&
           'bg-active [&:not([data-nav=pointer]_*)]:data-[selected=true]:bg-active',
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
         <ProviderLogo
           providerID={groupID}
           name={pickerGroupLabel(groupID, model)}
@@ -704,9 +517,9 @@ function PickerRow({
         <span
           className={cn(
             'truncate leading-tight',
-            disabledRow
+            unavailable || disconnected
               ? 'text-muted-foreground font-normal'
-              : isSelected || isSubmenuOpen
+              : isSelected
                 ? 'text-foreground font-medium'
                 : 'text-foreground font-normal',
           )}
@@ -714,33 +527,33 @@ function PickerRow({
           {displayName}
         </span>
 
-        {effortText ? (
-          <span className="text-muted-foreground shrink-0 text-xs font-normal">
-            {effortText}
-          </span>
-        ) : null}
-
         {badge === 'new' && !unavailable ? (
           <span className="bg-kortix-orange/15 text-foreground inline-flex h-5 shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium leading-none">
             <span>New</span>
-            {showInfoOnNew ? <InfoIcon className="text-kortix-orange size-3 shrink-0" /> : null}
+            <InfoIcon className="text-kortix-orange size-3 shrink-0" />
           </span>
         ) : badge === 'notice' && !unavailable ? (
           <span className="bg-kortix-blue/15 text-foreground inline-flex h-5 shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium leading-none">
             <span>Notice</span>
             <InfoIcon className="text-kortix-blue size-3 shrink-0" />
           </span>
-        ) : badge === 'unavailable' || unavailable ? (
-          <Tag>Unavailable</Tag>
+        ) : null}
+
+        {isAccountDefault && !unavailable ? <Tag>{t('yourDefault')}</Tag> : null}
+
+        <span className="flex-1" />
+
+        {unavailable ? (
+          <Tag>{t('unavailable')}</Tag>
         ) : disconnected ? (
           <Tag>{connectLabel}</Tag>
         ) : shouldShowFreeTag(model) ? (
           <Tag variant="free">{t('free')}</Tag>
         ) : null}
-      </div>
+      </span>
 
-      <div className="flex shrink-0 items-center gap-0.5">
-        {!disabledRow ? (
+      <span className="flex shrink-0 items-center gap-0.5">
+        {!unavailable ? (
           <button
             type="button"
             aria-label={
@@ -749,48 +562,29 @@ function PickerRow({
                 : t('addFavorite', { model: model.modelName })
             }
             aria-pressed={favorite}
-            onPointerDown={(e) => e.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
             onKeyDown={keepKeyOnButton}
-            onClick={(e) => {
-              e.stopPropagation();
+            onClick={(event) => {
+              event.stopPropagation();
               onToggleFavorite(!favorite);
             }}
             className={cn(
-              'flex size-5 shrink-0 cursor-pointer items-center justify-center rounded transition-opacity',
+              'hover:bg-active flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors',
               favorite
-                ? 'text-kortix-orange opacity-100'
-                : 'text-muted-foreground hover:text-kortix-orange pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+                ? 'text-kortix-orange'
+                : 'text-muted-foreground hover:text-kortix-orange',
             )}
           >
-            <StarIcon weight={favorite ? 'fill' : 'regular'} className="size-3" />
+            <StarIcon weight={favorite ? 'fill' : 'regular'} className="size-3.5" />
           </button>
-        ) : null}
+        ) : (
+          <span className="size-6 shrink-0" />
+        )}
 
-        {hasEfforts ? (
-          <button
-            type="button"
-            aria-label={`Select effort for ${displayName}`}
-            onPointerDown={(e) => e.stopPropagation()}
-            onKeyDown={keepKeyOnButton}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleSubmenu(rowRef.current);
-            }}
-            className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 cursor-pointer items-center justify-center rounded"
-          >
-            {isSelected && !isSubmenuOpen ? (
-              <>
-                <CheckIcon className="text-foreground size-3.5 shrink-0 group-hover:hidden" />
-                <CaretRightIcon className="hidden size-3.5 shrink-0 group-hover:block" />
-              </>
-            ) : (
-              <CaretRightIcon className="size-3.5 shrink-0" />
-            )}
-          </button>
-        ) : isSelected ? (
-          <CheckIcon className="text-foreground size-3.5 shrink-0" />
-        ) : null}
-      </div>
+        <span className="flex size-4 shrink-0 items-center justify-center">
+          {isSelected ? <CheckIcon className="text-foreground size-4" /> : null}
+        </span>
+      </span>
     </CommandItem>
   );
 }

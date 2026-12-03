@@ -2219,7 +2219,16 @@
       "fast": "Fastest for quick answers",
       "balanced": "Most efficient for simpler tasks",
       "general": "For complex work and everyday tasks"
-    }
+    },
+    "accountView": "Comptes connectés",
+    "chooseAccount": "Choisir le compte utilisé par cet espace de travail",
+    "quotaFor": "Quota affiché pour {model}",
+    "connectAnother": "Connecter un autre compte",
+    "usageDetails": "Détails d’utilisation",
+    "showUnavailable": "Afficher les modèles indisponibles",
+    "hideUnavailable": "Masquer les modèles indisponibles",
+    "unavailable": "Indisponible",
+    "autoEffort": "Auto"
   },
   "sessionScope": {
     "resetDefault": "Rétablir la valeur par défaut",
@@ -27105,7 +27114,16 @@
     "loadFailed": "Impossible de charger l'usage.",
     "rowSomeLimitedBack": "{limited} sur {total} à la limite · prochain retour {time}",
     "weeklyAll": "Hebdomadaire · tous les modèles",
-    "notReported": "Non signalé"
+    "notReported": "Non signalé",
+    "previousAccount": "Compte précédent",
+    "nextAccount": "Compte suivant",
+    "activeAccount": "Compte actif · {index} sur {count}",
+    "activeAccountRotating": "Compte actif · espace de travail par défaut",
+    "quotaUsed": "Quota de {model} utilisé",
+    "quotaLeft": "{percent}% restant",
+    "exhausted": "Épuisé",
+    "resets": "Réinitialisation {time}",
+    "active": "Actif"
   },
   "gatewayRouting": {
     "exceptions": "Exceptions",
