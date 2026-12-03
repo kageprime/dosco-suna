@@ -69,25 +69,29 @@ const CATALOG: FlatModel[] = [
   }),
 ];
 
+const baseProps = {
+  pickableModels: CATALOG,
+  searchModels: CATALOG,
+  search: '',
+  onSearchChange: () => {},
+  onPick: () => {},
+  isFavorite: () => false,
+  setFavorite: () => {},
+  loading: false,
+  emptyState: <div>Empty</div>,
+  searchEmpty: <div>No match</div>,
+  connectLabel: 'Connect',
+};
+
 describe('ModelPickerPanel', () => {
-  test('renders Antigravity-style Model header, effort labels, pill badges, View Usage, and inline effort fallback', () => {
+  test('renders flat provider groups, pill badges, effort zone, usage, and always-visible search', () => {
     const html = renderToStaticMarkup(
       <IntlTestProvider locale="en" onError={() => {}}>
         <Command shouldFilter={false}>
           <ModelPickerPanel
+            {...baseProps}
             browseModels={CATALOG}
-            pickableModels={CATALOG}
-            searchModels={CATALOG}
-            search=""
-            onSearchChange={() => {}}
             selected={{ providerID: 'antigravity', modelID: 'gemini-4-argon' }}
-            onPick={() => {}}
-            isFavorite={() => false}
-            setFavorite={() => {}}
-            loading={false}
-            emptyState={<div>Empty</div>}
-            searchEmpty={<div>No match</div>}
-            connectLabel="Connect"
             onViewUsage={() => {}}
             effort={{
               choices: ['low', 'medium', 'high', 'extra'],
@@ -99,26 +103,89 @@ describe('ModelPickerPanel', () => {
       </IntlTestProvider>,
     );
 
-    expect(html).toContain('Model');
+    expect(html).toContain('Search models');
     expect(html).toContain('Gemini 4 Argon');
     expect(html).toContain('Orchestrator (Argon)');
     expect(html).toContain('GPT-OSS 120B (Medium)');
-    expect(html).toContain('Gemini 4 Carbon');
     expect(html).toContain('New');
     expect(html).toContain('Notice');
-    expect(html).toContain('Unavailable');
-    expect(html).toContain('View Usage');
+    expect(html).toContain('Effort');
     expect(html).toContain('High');
     expect(html).toContain('Auto');
+    expect(html).toContain('Usage details');
     expect(html).toContain('scrollbar-hide');
     expect(html).toContain('max-h-[300px]');
     expect(html).not.toContain('overflow-visible');
-    expect(html).not.toContain('absolute left-full');
+    // Flat: no collapsible section controls, no provider tabs.
+    expect(html).not.toContain('role="tab"');
   });
 
-  test('groups providers inline without top tabs, opens an in-list effort panel, and picks an effort cleanly', async () => {
+  test('hides unavailable models behind a toggle; the selected model stays visible', () => {
+    const selected = renderToStaticMarkup(
+      <IntlTestProvider locale="en" onError={() => {}}>
+        <Command shouldFilter={false}>
+          <ModelPickerPanel
+            {...baseProps}
+            browseModels={CATALOG}
+            selected={{ providerID: 'antigravity', modelID: 'gemini-4-hydrogen' }}
+          />
+        </Command>
+      </IntlTestProvider>,
+    );
+
+    // Unavailable rows hide; provider groups are flat; show/hide toggle appears.
+    expect(selected).not.toContain('Gemini 4 Carbon');
+    expect(selected).toContain('Show unavailable models');
+    expect(selected).toContain('Dosco');
+    expect(selected).toContain('Google Antigravity');
+    expect(selected).toContain('Claude Opus 4.6');
+    expect(selected).toContain('Gemini 4 Hydrogen');
+
+    // Selecting the unavailable model keeps it on screen even while hidden.
+    const selectedUnavailable = renderToStaticMarkup(
+      <IntlTestProvider locale="en" onError={() => {}}>
+        <Command shouldFilter={false}>
+          <ModelPickerPanel
+            {...baseProps}
+            browseModels={CATALOG}
+            selected={{ providerID: 'antigravity', modelID: 'gemini-4-carbon' }}
+          />
+        </Command>
+      </IntlTestProvider>,
+    );
+    expect(selectedUnavailable).toContain('Gemini 4 Carbon');
+    expect(selectedUnavailable).toContain('Unavailable');
+  });
+
+  test('show unavailable toggle reveals hidden rows', async () => {
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(
+        <IntlTestProvider locale="en" onError={() => {}}>
+          <Command shouldFilter={false}>
+            <ModelPickerPanel
+              {...baseProps}
+              browseModels={CATALOG}
+              selected={{ providerID: 'antigravity', modelID: 'gemini-4-hydrogen' }}
+            />
+          </Command>
+        </IntlTestProvider>,
+      );
+    });
+
+    expect(textOf(renderer.toJSON())).not.toContain('Gemini 4 Carbon');
+    const toggle = renderer.root.find(
+      (node) => node.type === 'button' && textOf(node).includes('Show unavailable models'),
+    );
+    await act(async () => {
+      toggle.props.onClick();
+    });
+    expect(textOf(renderer.toJSON())).toContain('Gemini 4 Carbon');
+    renderer.unmount();
+  });
+
+  test('effort is a segmented radiogroup; picking a level calls onChange', async () => {
     const onVariantChange = mock(() => {});
-    const onPick = mock(() => {});
     let renderer!: ReactTestRenderer;
 
     await act(async () => {
@@ -126,19 +193,9 @@ describe('ModelPickerPanel', () => {
         <IntlTestProvider locale="en" onError={() => {}}>
           <Command shouldFilter={false}>
             <ModelPickerPanel
+              {...baseProps}
               browseModels={CATALOG}
-              pickableModels={CATALOG}
-              searchModels={CATALOG}
-              search=""
-              onSearchChange={() => {}}
               selected={{ providerID: 'antigravity', modelID: 'gemini-4-hydrogen' }}
-              onPick={onPick}
-              isFavorite={() => false}
-              setFavorite={() => {}}
-              loading={false}
-              emptyState={<div>Empty</div>}
-              searchEmpty={<div>No match</div>}
-              connectLabel="Connect"
               effort={{
                 choices: ['low', 'medium', 'high', 'extra'],
                 selectedVariant: 'medium',
@@ -150,65 +207,36 @@ describe('ModelPickerPanel', () => {
       );
     });
 
-    // No top horizontal provider tablist
-    const tabs = renderer.root.findAll((node) => node.type === 'button' && node.props.role === 'tab');
-    expect(tabs).toHaveLength(0);
+    const group = renderer.root.find((node) => node.props.role === 'radiogroup' && node.props['aria-label'] === 'Effort');
+    const radios = group.findAll((node) => node.type === 'button' && node.props.role === 'radio');
+    expect(radios.map((n) => textOf(n).trim())).toEqual(['Auto', 'Low', 'Medium', 'High', 'Extra']);
 
-    // Provider groups appear inline cleanly
-    const renderedText = textOf(renderer.toJSON());
-    expect(renderedText).toContain('Dosco');
-    expect(renderedText).toContain('Google Antigravity');
-    expect(renderedText).not.toContain('modelSelector.all');
-
-    // Open the in-list effort panel for Gemini 4 Hydrogen
-    const hydrogenChevron = renderer.root.find(
-      (node) => node.type === 'button' && node.props['aria-label'] === 'Select effort for Gemini 4 Hydrogen',
-    );
+    const extra = radios.find((n) => textOf(n).trim() === 'Extra')!;
     await act(async () => {
-      hydrogenChevron.props.onClick({ stopPropagation: () => {} });
-    });
-
-    const submenuRadios = renderer.root.findAll(
-      (node) => node.type === 'button' && node.props.role === 'menuitemradio',
-    );
-    expect(submenuRadios.map((n) => textOf(n).trim())).toEqual(['Low', 'Medium', 'High', 'Extra']);
-
-    // Clicking Extra inside the submenu sets the effort variant
-    await act(async () => {
-      submenuRadios[3]!.props.onClick({ stopPropagation: () => {} });
+      extra.props.onClick();
     });
     expect(onVariantChange).toHaveBeenCalledWith('extra');
 
     renderer.unmount();
   });
 
-  test('minimizes non-selected provider groups and shows only the active group models on initial open', () => {
+  test('favorites are lifted to a Favorites group and removed from their provider group', () => {
     const html = renderToStaticMarkup(
       <IntlTestProvider locale="en" onError={() => {}}>
         <Command shouldFilter={false}>
           <ModelPickerPanel
+            {...baseProps}
             browseModels={CATALOG}
-            pickableModels={CATALOG}
-            searchModels={CATALOG}
-            search=""
-            onSearchChange={() => {}}
-            selected={{ providerID: 'antigravity', modelID: 'gemini-4-hydrogen' }}
-            onPick={() => {}}
-            isFavorite={() => false}
-            setFavorite={() => {}}
-            loading={false}
-            emptyState={<div>Empty</div>}
-            searchEmpty={<div>No match</div>}
-            connectLabel="Connect"
+            selected={null}
+            isFavorite={(m) => m.modelID === 'claude-sonnet-4-6'}
           />
         </Command>
       </IntlTestProvider>,
     );
 
-    // Dosco (5 models in fixture) stays minimized while Google Antigravity (selected) is expanded.
-    expect(html).toContain('Dosco');
-    expect(html).not.toContain('Claude Opus 4.6');
-    expect(html).toContain('Google Antigravity');
-    expect(html).toContain('Gemini 4 Hydrogen');
+    expect(html).toContain('Favorites');
+    // Appears exactly once in the list body (the star's aria-label also names it).
+    const occurrences = html.split('>Claude Sonnet 4.6<').length - 1;
+    expect(occurrences).toBe(1);
   });
 });

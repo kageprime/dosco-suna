@@ -2219,7 +2219,16 @@
       "fast": "Fastest for quick answers",
       "balanced": "Most efficient for simpler tasks",
       "general": "For complex work and everyday tasks"
-    }
+    },
+    "accountView": "Verbundene Konten",
+    "chooseAccount": "Wählen Sie das Konto für diesen Workspace",
+    "quotaFor": "Kontingent angezeigt für {model}",
+    "connectAnother": "Weiteres Konto verbinden",
+    "usageDetails": "Nutzungsdetails",
+    "showUnavailable": "Nicht verfügbare Modelle anzeigen",
+    "hideUnavailable": "Nicht verfügbare Modelle ausblenden",
+    "unavailable": "Nicht verfügbar",
+    "autoEffort": "Auto"
   },
   "sessionScope": {
     "resetDefault": "Auf Standard zurücksetzen",
@@ -27105,7 +27114,16 @@
     "loadFailed": "Nutzung konnte nicht geladen werden.",
     "rowSomeLimitedBack": "{limited} von {total} am Limit · nächstes wieder ab {time}",
     "weeklyAll": "Wöchentlich · alle Modelle",
-    "notReported": "Nicht gemeldet"
+    "notReported": "Nicht gemeldet",
+    "previousAccount": "Vorheriges Konto",
+    "nextAccount": "Nächstes Konto",
+    "activeAccount": "Aktives Konto · {index} von {count}",
+    "activeAccountRotating": "Aktives Konto · Workspace-Standard",
+    "quotaUsed": "{model}-Kontingent verwendet",
+    "quotaLeft": "{percent}% übrig",
+    "exhausted": "Aufgebraucht",
+    "resets": "Wird zurückgesetzt {time}",
+    "active": "Aktiv"
   },
   "gatewayRouting": {
     "exceptions": "Ausnahmen",

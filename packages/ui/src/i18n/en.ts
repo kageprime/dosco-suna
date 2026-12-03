@@ -1639,7 +1639,16 @@ const catalog = {
       "fast": "Fastest for quick answers",
       "balanced": "Most efficient for simpler tasks",
       "general": "For complex work and everyday tasks"
-    }
+    },
+    "accountView": "Connected accounts",
+    "chooseAccount": "Choose the account this workspace uses",
+    "quotaFor": "Quota shown for {model}",
+    "connectAnother": "Connect another account",
+    "usageDetails": "Usage details",
+    "showUnavailable": "Show unavailable models",
+    "hideUnavailable": "Hide unavailable models",
+    "unavailable": "Unavailable",
+    "autoEffort": "Auto"
   },
   "sessionScope": {
     "resetDefault": "Reset to default",
@@ -10443,7 +10452,16 @@ const catalog = {
     "loadFailed": "Usage could not load.",
     "rowSomeLimitedBack": "{limited} of {total} at limit · next back {time}",
     "weeklyAll": "Weekly · all models",
-    "notReported": "Not reported"
+    "notReported": "Not reported",
+    "previousAccount": "Previous account",
+    "nextAccount": "Next account",
+    "activeAccount": "Active account · {index} of {count}",
+    "activeAccountRotating": "Active account · workspace default",
+    "quotaUsed": "{model} quota used",
+    "quotaLeft": "{percent}% left",
+    "exhausted": "Exhausted",
+    "resets": "Resets {time}",
+    "active": "Active"
   },
   "gatewayRouting": {
     "exceptions": "Exceptions",
