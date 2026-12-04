@@ -165,6 +165,8 @@
     "promptedSessionKeys": "Други члан је писао у овој сесији, па она више не ради у име свог власника. Овде раде само кључеви дељени са целим радним простором.",
     "noPersonSessionKeys": "Ова сесија не ради ни у чије име: покренута је пре личних кључева или без надзора. Овде раде само кључеви дељени са целим радним простором. Покрени нову сесију да би користио своје кључеве.",
     "projectDefaultShort": "Подразумевано за радни простор",
+    "providerAccount": "Налог",
+    "providerAccountError": "Подразумевани налог није могуће променити",
     "rateLimitDescription": "Мрежни пролаз мења изабране кључеве када провајдер пријави ограничење захтева.",
     "opencodeDeviceDescription": "Kopiraj ovaj kod. Zatim otvori OpenCode stranicu i unesi ga da povežeš radni prostor.",
     "opencodeStarting": "Povezivanje sa OpenCode-om…",
@@ -25349,7 +25351,7 @@
       "project": {
         "title": "Подешавање радног простора",
         "label": "My Kortix",
-        "help": "My Kortix је укључен у овом радном простору. Kortix одржава његов промпт и алате. Да бисте га искључили, уклоните <code>builtin_agents.my_kortix</code> из kortix.yaml или га поставите на false."
+        "help": "My Kortix је укључен у овом радном простору. Kortix одржава његов промпт и алате. Да бисте га искључили, уклоните <code>builtin_agents.xera</code> из kortix.yaml или га поставите на false."
       }
     },
     "modelView": {

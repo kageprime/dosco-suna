@@ -87,17 +87,17 @@ export async function loadProjectDetailConfig(
     actingTokenId: (c.get('iamTokenId') as string | undefined) ?? undefined,
   };
   const filteredConfig = await filterConfigResourcesForUser(rawConfig, denierCtx);
-  // My Kortix (slug `mykortix`) is listed first when kortix.yaml sets
-  // `builtin_agents.my_kortix: true`. Off: the config is exactly the
-  // repo-declared surface. A kortix.yaml that is not YAML runs the last
-  // version that parses (`rawConfig.manifest`); with none it is repair
-  // mode, where My Kortix runs so it can be fixed (`loadProjectAgents`).
+  // Xera (slug `mykortix`) is listed first when kortix.yaml sets
+  // `builtin_agents.xera: true` (or the older `my_kortix: true`). Off: the
+  // config is exactly the repo-declared surface. A kortix.yaml that is not YAML
+  // runs the last version that parses (`rawConfig.manifest`); with none it is
+  // repair mode, where Xera runs so it can be fixed (`loadProjectAgents`).
   const repairMode =
     rawConfig.manifest_health.issues.some((issue) => issue.path === MANIFEST_SYNTAX_ISSUE_PATH) &&
     Object.keys(rawConfig.manifest).length === 0;
-  const builtinAgents = repairMode ? { my_kortix: true } : projectBuiltinAgents(rawConfig.manifest);
+  const builtinAgents = projectBuiltinAgents(repairMode ? { builtin_agents: { xera: true } } : rawConfig.manifest);
   const withAgents = {
-    ...(builtinAgents.my_kortix ? addMyKortixAgent(filteredConfig) : filteredConfig),
+    ...(builtinAgents.xera ? addMyKortixAgent(filteredConfig) : filteredConfig),
     builtin_agents: builtinAgents,
   };
   // A Kortix skill behind a feature flag is listed only while the flag is on: the box does

@@ -261,7 +261,7 @@ export function AgentsPage({ projectId, onSelectAgent }: AgentsPageProps) {
                 <span className="text-muted-foreground font-normal tabular-nums">{platformAgents.length}</span>
               </h2>
               <p className="text-muted-foreground mt-1 text-xs">
-                Managed by Dosco and controlled via <span className="font-mono">builtin_agents.my_kortix</span> in{' '}
+                Managed by Dosco and controlled via <span className="font-mono">builtin_agents.xera</span> in{' '}
                 <span className="font-mono">kortix.yaml</span>.
               </p>
             </div>

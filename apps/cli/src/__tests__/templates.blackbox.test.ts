@@ -82,7 +82,7 @@ test('no kortix.yaml: one is created with My Kortix and the import; no GitHub re
   expect(r.code).toBe(0);
   expect(JSON.parse(r.stdout)).toMatchObject({ manifest_created: true, default_branch: 'trunk' });
   const manifest = readFileSync(join(repo, 'kortix.yaml'), 'utf8');
-  expect(manifest).toContain('my_kortix: true');
+  expect(manifest).toContain('xera: true');
   expect(manifest).toContain('- marketing.yaml');
 });
 

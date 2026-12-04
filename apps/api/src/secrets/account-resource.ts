@@ -6,6 +6,7 @@ import { config } from '../config';
 import { db } from '../shared/db';
 import { accountMemberJoin } from '../iam/membership-read';
 import { routeAccounts } from './account-routing';
+import { readProviderAccountPin } from './provider-account-pins';
 
 const envelopeVersion = 'v1';
 
@@ -494,6 +495,22 @@ export async function resolveSessionProviderSecrets(input: {
     [pool] = await db.select({ secretIds: sessionProviderSecretPools.secretIds })
       .from(sessionProviderSecretPools)
       .where(and(eq(sessionProviderSecretPools.sessionId, input.sessionId), eq(sessionProviderSecretPools.providerId, input.providerId))).limit(1);
+    // Nothing picked in this session: the workspace default for the provider,
+    // when a manager set one (Manage models → providers), leads the pool and
+    // the other accounts the caller may use follow it. A resting default then
+    // falls through to the next account instead of failing the turn.
+    if (!pool) {
+      const pinned = await readProviderAccountPin(input.projectId, input.providerId);
+      if (pinned) {
+        const others = await listUsableGatewaySecrets({
+          accountId: input.accountId, projectId: input.projectId, userId: input.userId,
+          grantUserId, providerId: input.providerId, name: input.name,
+        });
+        const ids = [pinned, ...others.map((row) => row.secretId).filter((id) => id !== pinned)];
+        // Same ceiling the picker applies per provider (`MAX_KEYS_PER_PROVIDER`).
+        pool = { secretIds: ids.slice(0, 10) };
+      }
+    }
   }
   if (!pool) return { configured: false, coolingDown: false, secrets: [] };
   if (!pool.secretIds.length) return { configured: true, coolingDown: false, secrets: [] };

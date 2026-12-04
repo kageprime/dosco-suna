@@ -207,7 +207,7 @@ Access is denied by default. An agent gets no connector, secret, skill, App or w
 
 Every new workspace also has one workspace agent, `worker`. It is the general-purpose agent that Xera hands work to when no other agent fits. It may use every connector, secret, skill and Dosco permission in the workspace, and it works on a copy of the workspace's repository. Edit its instructions to fit your company. A workspace created before `worker` existed has an agent called `kortix` instead.
 
-Xera is on when the workspace's `kortix.yaml` sets `builtin_agents.my_kortix: true`, as every new workspace does.
+Xera is on when the workspace's `kortix.yaml` sets `builtin_agents.xera: true`, as every new workspace does.
 
 ### Several agents at once
 

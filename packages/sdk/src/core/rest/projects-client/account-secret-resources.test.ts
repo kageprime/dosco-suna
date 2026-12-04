@@ -6,6 +6,7 @@ import {
   setAccountSecretResourceAccess,
   getSessionProviderSecretPool, setSessionProviderSecretPool,
   listSessionProviderSecretPools,
+  listProviderAccountPins, setProviderAccountPin,
   listSubscriptionConnections, refreshSubscriptionConnectionUsage,
 } from './account-secret-resources';
 import type { SecretValueStatus } from './secrets';
@@ -170,4 +171,19 @@ test('a provider key the server can no longer decrypt says so', async () => {
   const { secrets } = await listAccountSecretResources('account');
   const statuses: Array<SecretValueStatus | undefined> = secrets.map((secret) => secret.status);
   expect(statuses).toEqual(['undecryptable', 'ok', undefined]);
+});
+
+test('the workspace default account is one pin per provider', async () => {
+  await listProviderAccountPins('project/id');
+  await setProviderAccountPin('project/id', 'codex', 'secret-a');
+  await setProviderAccountPin('project/id', 'codex', null);
+  expect(calls.map((call) => [call.method, call.url])).toEqual([
+    ['GET', 'http://test.local/workspaces/project%2Fid/provider-account-pins'],
+    ['PUT', 'http://test.local/workspaces/project%2Fid/provider-account-pins/codex'],
+    ['PUT', 'http://test.local/workspaces/project%2Fid/provider-account-pins/codex'],
+  ]);
+  expect(calls.slice(1).map((call) => call.body)).toEqual([
+    { secret_id: 'secret-a' },
+    { secret_id: null },
+  ]);
 });

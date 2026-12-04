@@ -558,13 +558,13 @@ async function agentsScope(
 }
 
 /**
- * A built-in agent (My Kortix, slug `mykortix`) has no kortix.yaml block: the
+ * A built-in agent (Xera, slug `mykortix`) has no kortix.yaml block: the
  * config GET answers `block: null`. Print what it actually holds, never the
  * block defaults (`secrets all`), and never a "Change it" hint: every write
  * answers 409 builtin_agent_managed.
  */
 function printBuiltinAgent(cfg: AgentConfigResponse, json: boolean): number {
-  const key = cfg.builtin ?? 'my_kortix';
+  const key = cfg.builtin ?? 'xera';
   if (json) {
     emitJson({
       agent: cfg.agent,
@@ -579,12 +579,12 @@ function printBuiltinAgent(cfg: AgentConfigResponse, json: boolean): number {
     return 0;
   }
   process.stdout.write(
-    `\n  ${C.bold}My Kortix${C.reset} ${C.dim}(${cfg.agent}, built in)${C.reset}\n` +
+    `\n  ${C.bold}Xera${C.reset} ${C.dim}(${cfg.agent}, built in)${C.reset}\n` +
       `  ${C.dim}${pad('kortix permissions', 20)}${C.reset} yours, in this workspace\n` +
       `  ${C.dim}${pad('secrets', 20)}${C.reset} none\n` +
       `  ${C.dim}${pad('connectors', 20)}${C.reset} none\n` +
       `  ${C.dim}${pad('apps', 20)}${C.reset} none\n\n` +
-      `  ${C.dim}Kortix maintains its prompt, tools and model. To remove it, delete ${C.reset}builtin_agents.${key}${C.dim} from kortix.yaml or set it to false.${C.reset}\n\n`,
+      `  ${C.dim}Dosco maintains its prompt, tools and model. To remove it, delete ${C.reset}builtin_agents.${key}${C.dim} from kortix.yaml or set it to false.${C.reset}\n\n`,
   );
   return 0;
 }

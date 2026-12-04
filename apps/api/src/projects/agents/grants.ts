@@ -83,7 +83,7 @@ export function isLaunchableAgentName(agentName: string, loaded: LoadedAgents): 
   if (!name) return false;
   if (name === DEFAULT_AGENT_SENTINEL) return true;
   // Dot (slug `dot`, internal `mykortix`) is launchable when the project runs it (default true via resolveBuiltinAgents).
-  if (isMyKortixAgentName(name)) return loaded.builtinAgents?.my_kortix === true;
+  if (isMyKortixAgentName(name)) return loaded.builtinAgents?.xera === true;
   // OpenCode shipped these in every runtime and a governed project's picker can
   // still send one. They are the runtime's own, not another project's, so they
   // keep running exactly as before: an undeclared built-in resolves to the
@@ -174,10 +174,10 @@ export function grantFromLoadedAgents(agentName: string, loaded: LoadedAgents): 
   // token, so the deny-all overwrote the coordinator's real grant on its first
   // turn (every later `kortix` call then 403'd) and the null made the re-mint
   // refuse the prompt outright. Its grant is platform-owned, at mint and here.
-  // A project that does not run My Kortix (no `builtin_agents.my_kortix: true`)
+  // A project that does not run My Kortix (no `builtin_agents.xera: true`)
   // strips an existing `mykortix` session of every project action on its next prompt.
   if (isMyKortixAgentName(agentName)) {
-    const platform = loaded.builtinAgents?.my_kortix === true ? myKortixAgentGrant() : disabledMyKortixAgentGrant();
+    const platform = loaded.builtinAgents?.xera === true ? myKortixAgentGrant() : disabledMyKortixAgentGrant();
     // Repair mode (an unparseable manifest): My Kortix still runs so the file
     // can be fixed, but the project cannot prove what any agent may use — so
     // it receives no project secret, the same fail-closed rule every other

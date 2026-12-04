@@ -12,7 +12,7 @@
  * Expanded, it lists each issue (`file:line:col`, severity, key, message) and
  * offers "Fix with My Kortix": a new session, seeded with `manifestFixPrompt`,
  * that fixes the file, runs `kortix validate` and opens a change request it
- * does not merge. In a project that does not run My Kortix (no `builtin_agents.my_kortix: true`)
+ * does not merge. In a project that does not run My Kortix (no `builtin_agents.xera: true`)
  * the session runs the project's default agent.
  *
  * Renders only for `state === 'issues'` and `project.write`. `ok`, `missing`

@@ -156,7 +156,7 @@ function startServer(
         // The built-in view (agent-config.ts builtinAgentConfigView).
         return Response.json({
           agent: 'meta',
-          builtin: 'my_kortix',
+          builtin: 'xera',
           editable: false,
           default_agent: defaultAgent,
           block: null,
@@ -345,10 +345,10 @@ describe('kortix agents — default, scope, config', () => {
     const config = writeConfig(startServer());
     const scope = await runCli(['agents', 'scope', 'meta', '--project', PROJECT], config);
     expect(scope.code).toBe(0);
-    expect(scope.stdout).toContain('My Kortix');
+    expect(scope.stdout).toContain('Xera');
     expect(scope.stdout).toContain('secrets              none');
     expect(scope.stdout).toContain('connectors           none');
-    expect(scope.stdout).toContain('builtin_agents.my_kortix');
+    expect(scope.stdout).toContain('builtin_agents.xera');
     expect(scope.stdout).not.toContain('all (default)');
     expect(scope.stdout).not.toContain('Change it');
 
@@ -356,7 +356,7 @@ describe('kortix agents — default, scope, config', () => {
     expect(json.code).toBe(0);
     expect(JSON.parse(json.stdout)).toMatchObject({
       agent: 'meta',
-      builtin: 'my_kortix',
+      builtin: 'xera',
       secrets: 'none',
       connectors: [],
       apps: 'none',
@@ -364,7 +364,7 @@ describe('kortix agents — default, scope, config', () => {
 
     const cfg = await runCli(['agents', 'config', 'meta', '--project', PROJECT], config);
     expect(cfg.code).toBe(0);
-    expect(cfg.stdout).toContain('My Kortix');
+    expect(cfg.stdout).toContain('Xera');
     expect(cfg.stdout).not.toContain('read-only');
   });
 

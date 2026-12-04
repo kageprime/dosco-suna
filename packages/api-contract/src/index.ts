@@ -221,7 +221,7 @@ export const ProjectSchema = z.object({
     connectors_v2: z.literal(true).optional(),
     /** Not a flag (integrations.sh is part of the one catalog); always `true` for older SDK and hosts. */
     connectors_api_discover: z.literal(true).optional(),
-    /** Not a flag since 2026-11-02 (My Kortix follows kortix.yaml `builtin_agents.my_kortix` alone); always `true` for older SDK and hosts. */
+    /** Not a flag since 2026-11-02 (My Kortix follows kortix.yaml `builtin_agents.xera` alone); always `true` for older SDK and hosts. */
     meta_agent: z.literal(true).optional(),
     /** Not a flag since 2026-11-06 (notifications are on for every project; email is opt-in per kind); always `true` for older SDK, web, CLI and mobile clients. */
     notification_center: z.literal(true).optional(),

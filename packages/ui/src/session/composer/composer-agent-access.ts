@@ -77,7 +77,7 @@ export function composerSelectableAgents(agents: Agent[] | undefined): Agent[] {
 
 /**
  * The agent a new chat starts on when the person has picked none in this
- * workspace. With `builtin_agents.my_kortix` on it is My Kortix, the agent
+ * workspace. With `builtin_agents.xera` on it is My Kortix, the agent
  * people talk to; else kortix.yaml `default_agent`.
  *
  * Chat only. `default_agent` itself is unchanged: it stays the agent a trigger,

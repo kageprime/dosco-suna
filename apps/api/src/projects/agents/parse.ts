@@ -155,7 +155,7 @@ export async function loadProjectAgents(
       defaultAgent: null,
       // A manifest that cannot be read turns nothing on. One that is not YAML
       // runs My Kortix, so it can be fixed.
-      builtinAgents: { my_kortix: syntaxError },
+      builtinAgents: { xera: syntaxError, my_kortix: syntaxError },
       manifest: null,
       ...(syntaxError ? { manifestSyntaxError: (err as Error).message } : {}),
     };

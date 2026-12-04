@@ -198,7 +198,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
   // path for every project. No flag, no native OpenCode provider mode, no
   // operator lever. A stored `experimental.llm_gateway` override is inert.
   // `meta_agent` removed (2026-11-02): My Kortix follows kortix.yaml
-  // `builtin_agents.my_kortix` alone and is on when the key is not set
+  // `builtin_agents.xera` alone and is on when the key is not set
   // (projects/lib/my-kortix-agent.ts). The flag defaulted off until 2026-10-24,
   // so projects that saved Settings before then stored `false` and lost My
   // Kortix after it became the default. A stored `experimental.meta_agent`

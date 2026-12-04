@@ -634,6 +634,50 @@
         "path": "apps/api/src/projects/lib/session-presence.ts",
         "text": "await withBoundedRowLock(async () => {\n    await db.delete(sessionPresenceLeases)"
       }
+    },
+    {
+      "id": "AGT-01",
+      "name": "kortix.yaml built-in agent key is xera",
+      "status": "behavior-locked",
+      "surface": "packages/shared/src/my-kortix-agent.ts",
+      "check": {
+        "type": "contains",
+        "path": "packages/shared/src/my-kortix-agent.ts",
+        "text": "xera: { agent: MY_KORTIX_AGENT_NAME"
+      }
+    },
+    {
+      "id": "AGT-02",
+      "name": "pre-rename my_kortix manifest key stays a read alias",
+      "status": "behavior-locked",
+      "surface": "packages/shared/src/my-kortix-agent.ts",
+      "check": {
+        "type": "contains",
+        "path": "packages/shared/src/my-kortix-agent.ts",
+        "text": "my_kortix: 'xera'"
+      }
+    },
+    {
+      "id": "AGT-03",
+      "name": "kortix.yaml schema documents xera with my_kortix alias",
+      "status": "behavior-locked",
+      "surface": "packages/manifest-schema/src/json-schema.ts",
+      "check": {
+        "type": "contains",
+        "path": "packages/manifest-schema/src/json-schema.ts",
+        "text": "xera: {"
+      }
+    },
+    {
+      "id": "MCP-01",
+      "name": "Hosted MCP server identity is Dosco",
+      "status": "behavior-locked",
+      "surface": "apps/api/src/mcp/index.ts",
+      "check": {
+        "type": "contains",
+        "path": "apps/api/src/mcp/index.ts",
+        "text": "serverInfo: { name: 'dosco', title: 'Dosco'"
+      }
     }
   ],
   "frozenTrees": {

@@ -407,7 +407,7 @@ const RESET_KEYS = new Set(['project', 'default_agent', 'default_environment', '
  * `default_environment` and `runtime` fall back to their defaults. An
  * error anywhere else (`env`, `approvals`, `policy`, `imports`, a
  * retired format, …) returns `{}`: the project runs only the built-in agents
- * the file turns on, so My Kortix (`builtin_agents.my_kortix: true`) can fix it. Pure: `raw` is not changed.
+ * the file turns on, so My Kortix (`builtin_agents.xera: true`) can fix it. Pure: `raw` is not changed.
  */
 export function usableManifest(raw: Record<string, unknown> | null, issues: readonly ManifestIssue[]): Record<string, unknown> {
   // A legacy file is usable only once converted (`convertLegacyManifest`); unconverted it means nothing here.

@@ -62,6 +62,7 @@ import { registerAccessRequestsRoutes } from './routes/access-requests';
 import { registerProjectInvitesRoutes } from './routes/project-invites';
 import { registerGroupGrantsRoutes } from './routes/group-grants';
 import { registerProviderSecretPoolsRoutes } from './routes/provider-secret-pools';
+import { registerProviderAccountPinsRoutes } from './routes/provider-account-pins';
 import { registerProjectSessionsRoutes, registerSessionLookupRoutes } from './routes/project-sessions';
 import { registerChatThreadRoutes } from './routes/chat-threads';
 import { registerAgentDirectoryRoutes } from './routes/agent-directory';
@@ -177,6 +178,7 @@ export function registerAllProjectRoutes(): void {
   registerProjectInvitesRoutes();
   registerGroupGrantsRoutes();
   registerProviderSecretPoolsRoutes();
+  registerProviderAccountPinsRoutes();
   registerProjectSessionsRoutes();
   registerChatThreadRoutes();
   registerAgentDirectoryRoutes();

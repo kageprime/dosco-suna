@@ -2,6 +2,7 @@
 
 import type { FlatModel } from '@kortix/sdk/react';
 import {
+  CaretRightIcon as ChevronRight,
   CheckIcon,
   GaugeIcon,
   InfoIcon,
@@ -11,6 +12,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -26,7 +28,7 @@ import { CommandGroup, CommandInput, CommandItem, CommandList } from '../../prim
 import Loading from '../../primitives/loading';
 import { Tag } from '../../primitives/tag';
 import { effortLabel } from '../composer/reasoning-effort-selector';
-import { modelItemValue, pickerGroupId, pickerGroupLabel } from './model-grouping';
+import { isPickerGroupOpen, modelItemValue, pickerGroupId, pickerGroupLabel } from './model-grouping';
 import { pickerModelName, shouldShowFreeTag } from './model-tags';
 
 type ModelRef = { providerID: string; modelID: string };
@@ -36,6 +38,32 @@ const SHORTCUT_ROWS = 9;
 
 const SCROLLBAR_HIDE_CLASS =
   'scrollbar-hide [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden';
+
+/** Provider groups the member collapsed by hand, keyed by resolved provider id. */
+const GROUP_TOGGLE_KEY = 'kortix.model-picker.group-toggles.v1';
+
+function readToggledGroups(): Map<string, boolean> {
+  if (typeof window === 'undefined') return new Map();
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(GROUP_TOGGLE_KEY) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return new Map();
+    return new Map(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, boolean] => typeof entry[1] === 'boolean',
+      ),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+function persistToggledGroups(next: ReadonlyMap<string, boolean>): void {
+  try {
+    window.localStorage.setItem(GROUP_TOGGLE_KEY, JSON.stringify(Object.fromEntries(next)));
+  } catch {
+    // Private mode or a full quota: the choice still holds for this mount.
+  }
+}
 
 const sameModel = (a: ModelRef | null | undefined, b: ModelRef | null | undefined) =>
   !!a && !!b && a.providerID === b.providerID && a.modelID === b.modelID;
@@ -95,23 +123,20 @@ export interface ModelPickerPanelProps {
     selectedVariant: string | null | undefined;
     onChange: (variant: string | null) => void;
   };
-  /**
-   * The account zone, rendered under the effort zone. The selector owns it: the
-   * footer needs the session and the selected subscription model.
-   */
-  footer?: ReactNode;
   /** Focus the search field on mount. False in an inline pane that owns focus. */
   autoFocusSearch?: boolean;
 }
 
 /**
- * The model picker: search, a flat list of provider groups, an always-visible
- * effort zone, and the account footer. One job per zone — the list picks the
- * model, effort tunes it, the footer names who pays and how much is left.
+ * The model picker: search, a list of collapsible provider groups, and an
+ * always-visible effort zone. One job per zone — the list picks the model,
+ * effort tunes it. Which account pays is a workspace default, set in
+ * Manage models → providers, not a per-pick control here.
  *
  * Favorites are lifted into their own group and removed from their provider
- * group, so a starred model appears once. Provider groups never collapse:
- * search and the default-view curation keep a large catalog short.
+ * group, so a starred model appears once. A provider group collapses from its
+ * header; the state persists across opens, and a search opens every group so a
+ * match is never hidden.
  */
 export function ModelPickerPanel({
   browseModels,
@@ -132,7 +157,6 @@ export function ModelPickerPanel({
   connectLabel,
   onViewUsage,
   effort,
-  footer,
   autoFocusSearch = false,
   onForeignDialog,
 }: ModelPickerPanelProps) {
@@ -140,7 +164,18 @@ export function ModelPickerPanel({
   const tPooled = useTranslations('pooledSecrets');
 
   const [showUnavailable, setShowUnavailable] = useState(false);
+  const [toggledGroups, setToggledGroups] = useState<Map<string, boolean>>(readToggledGroups);
+  const groupListId = useId();
   const searching = search.trim().length > 0;
+
+  const toggleGroup = useCallback((providerID: string, open: boolean) => {
+    setToggledGroups((previous) => {
+      const next = new Map(previous);
+      next.set(providerID, open);
+      persistToggledGroups(next);
+      return next;
+    });
+  }, []);
 
   // Mounted only while the popover is open.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -297,11 +332,33 @@ export function ModelPickerPanel({
           </CommandGroup>
         ) : null}
 
-        {sections.map((section) => (
-          <CommandGroup
-            key={section.providerID}
-            heading={
-              <span className="text-muted-foreground flex items-center gap-1.5 font-medium">
+        {sections.map((section, index) => {
+          const open = isPickerGroupOpen({
+            groupIndex: index,
+            groupProviderID: section.providerID,
+            hasSearch: searching,
+            containsSelected: section.models.some((model) => sameModel(selected, model)),
+            totalGroups: sections.length,
+            toggled: toggledGroups,
+          });
+          const modelsID = `${groupListId}-${section.providerID}`;
+
+          return (
+            <div key={section.providerID}>
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={open ? modelsID : undefined}
+                onClick={() => toggleGroup(section.providerID, !open)}
+                onKeyDown={keepKeyOnButton}
+                className="text-muted-foreground hover:text-foreground flex w-full cursor-pointer items-center gap-1.5 px-2 py-1.5 text-xs font-medium transition-colors outline-none"
+              >
+                <ChevronRight
+                  className={cn(
+                    'size-3 shrink-0 opacity-70 transition-transform',
+                    open && 'rotate-90',
+                  )}
+                />
                 <ProviderLogo
                   providerID={section.providerID}
                   name={section.providerName}
@@ -309,14 +366,16 @@ export function ModelPickerPanel({
                   className="size-3.5 shrink-0 rounded-none bg-transparent opacity-80"
                 />
                 <span className="truncate">{section.providerName}</span>
-              </span>
-            }
-            forceMount
-            className="p-0.5"
-          >
-            {section.models.map((model) => renderModelRow(model, section.providerID))}
-          </CommandGroup>
-        ))}
+              </button>
+
+              {open ? (
+                <CommandGroup forceMount id={modelsID} className="p-0.5">
+                  {section.models.map((model) => renderModelRow(model, section.providerID))}
+                </CommandGroup>
+              ) : null}
+            </div>
+          );
+        })}
 
         {!searching && hasUnavailable ? (
           <button
@@ -409,9 +468,7 @@ export function ModelPickerPanel({
         </div>
       ) : null}
 
-      {footer}
-
-      {!footer && onViewUsage ? (
+      {onViewUsage ? (
         <div className="border-border/60 border-t p-1">
           <button
             type="button"

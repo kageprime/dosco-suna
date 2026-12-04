@@ -27,7 +27,7 @@ export function agentDirectoryFromAgents(loaded: LoadedAgents, dmByAgent: Readon
   const entries: AgentDirectoryEntry[] = [];
   const status = (name: string, enabled: boolean): AgentDirectoryEntry['status'] => (!enabled ? 'off' : paused.has(name) ? 'paused' : 'active');
   const defaultAgent = loaded.defaultAgent ?? null;
-  if (loaded.builtinAgents?.my_kortix === true) {
+  if (loaded.builtinAgents?.xera === true) {
     entries.push({
       name: MY_KORTIX_AGENT_NAME,
       display_name: MY_KORTIX_DISPLAY_NAME,

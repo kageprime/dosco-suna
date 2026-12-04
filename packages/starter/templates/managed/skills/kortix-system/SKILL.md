@@ -269,7 +269,7 @@ triggers:
     run: { agent: kortix, prompt: "Summarize yesterday's merged change requests." }
 ```
 
-- `agents`, `default_agent` optional. Xera runs only with `builtin_agents: { my_kortix: true }`.
+- `agents`, `default_agent` optional. Xera runs only with `builtin_agents: { xera: true }`.
   No agent named runs `default_agent` (may be `mykortix` when on), else Xera when on.
 - An agent gets nothing it does not grant. Without `skills` it loads no
   skill, `kortix-system` included. `skills` and `extensions` also take

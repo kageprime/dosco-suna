@@ -1507,7 +1507,7 @@ export function buildManifestSchema(): JsonSchemaFragment {
       },
       default_agent: {
         ...NON_BLANK_STRING,
-        description: 'The agent a session or trigger runs when it names none, and the agent My Kortix starts when it names none. A declared agent that is enabled and whose `mode` is `primary` or `all`, or `mykortix` when `builtin_agents.my_kortix` is true. Omitted: My Kortix when it is on.',
+        description: 'The agent a session or trigger runs when it names none, and the agent Xera starts when it names none. A declared agent that is enabled and whose `mode` is `primary` or `all`, or `mykortix` when `builtin_agents.xera` is true. Omitted: Xera when it is on.',
       },
       runtime: { type: 'string', enum: [...V2_RUNTIME_VALUES], deprecated: true, description: 'Selects nothing: every new session runs pi.' },
       ...shared,
@@ -1698,10 +1698,16 @@ export function buildManifestSchema(): JsonSchemaFragment {
         type: 'object',
         description: 'Built-in agents the platform adds to this project. Each is off unless set to true.',
         properties: {
+          xera: {
+            type: 'boolean',
+            default: false,
+            description: 'Xera, the built-in agent you talk to (slug `mykortix`). true adds it to this project; absent, false or a file Dosco cannot read leaves it out.',
+          },
           my_kortix: {
             type: 'boolean',
             default: false,
-            description: 'My Kortix, the built-in agent you talk to (slug `mykortix`). true adds it to this project; absent, false or a file Kortix cannot read leaves it out.',
+            deprecated: true,
+            description: 'The older key for `xera`. Still read; write `xera` instead.',
           },
         },
         additionalProperties: false,

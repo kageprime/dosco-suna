@@ -4,6 +4,7 @@ import Hint from '../../../primitives/hint';
 import { Switch } from '../../../primitives/switch';
 import { errorToast } from '../../../primitives/toast';
 import { ProviderLogoStatus } from '../../providers/provider-connect';
+import { ProviderAccountDefault } from './provider-account-default';
 import { useTranslations } from '../../../i18n';
 import {
   useModelAccess,
@@ -13,8 +14,8 @@ import { ModelsTabRow, type ModelContext } from './models-tab-row';
 import type { ModelGroup } from './model-rows';
 
 export function ModelsTabGroup({
-  group, access, enablement, defaults, canWrite, platformFee,
-}: ModelContext & { group: ModelGroup; platformFee: number | undefined }) {
+  group, access, enablement, defaults, canWrite, platformFee, projectId,
+}: ModelContext & { group: ModelGroup; platformFee: number | undefined; projectId: string }) {
   const tAccess = useTranslations('modelAccess');
   const tList = useTranslations('modelsList');
   const providerDisabled =
@@ -70,6 +71,11 @@ export function ModelsTabGroup({
         <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
           {tList('onCount', { on: groupOn, total: group.rows.length })}
         </span>
+        <ProviderAccountDefault
+          projectId={projectId}
+          providerId={group.providerID}
+          canWrite={canWrite}
+        />
         <ProviderSwitch
           access={access}
           providerId={group.providerID}

@@ -37,8 +37,8 @@ describe('isLaunchableAgentName', () => {
   test('the default sentinel is always launchable; My Dosco only when the project runs it', () => {
     expect(isLaunchableAgentName('default', governed)).toBe(true);
     expect(isLaunchableAgentName('meta', governed)).toBe(false);
-    expect(isLaunchableAgentName('meta', { ...governed, builtinAgents: { my_kortix: true } })).toBe(true);
-    expect(isLaunchableAgentName('meta', { ...governed, builtinAgents: { my_kortix: false } })).toBe(false);
+    expect(isLaunchableAgentName('meta', { ...governed, builtinAgents: { xera: true, my_kortix: true } })).toBe(true);
+    expect(isLaunchableAgentName('meta', { ...governed, builtinAgents: { xera: false, my_kortix: false } })).toBe(false);
   });
 
   test("OpenCode's build/plan/general/explore are not launchable in a governed project unless declared", () => {

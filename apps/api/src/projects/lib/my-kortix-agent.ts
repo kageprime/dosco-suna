@@ -11,7 +11,9 @@
 import {
   BUILTIN_AGENT_KEYS,
   BUILTIN_AGENTS,
+  builtinAgentKeyAliases,
   builtinAgentKeyOf,
+  declaredBuiltinAgentValue,
   type BuiltinAgentKey,
   isMyKortixAgentName,
   isMyKortixSandboxSlug,
@@ -24,6 +26,7 @@ import { KORTIX_PLATFORM_TOOL_NAMES } from '@kortix/api-contract/kortix-tool-car
 import { KORTIX_TOOL_NAMES } from '@kortix/manifest-schema';
 import { MY_KORTIX_PROMPT } from './my-kortix-prompt';
 import type { ProjectConfigSummary } from '../git/types';
+import type { BuiltinAgentSwitches } from '../agents/types';
 
 /** My Kortix's one-line description, the same in the agent list and the compiled config. */
 export const MY_KORTIX_DESCRIPTION =
@@ -31,7 +34,8 @@ export const MY_KORTIX_DESCRIPTION =
 
 /**
  * The `builtin_agents` values a manifest sets explicitly. Only booleans count;
- * an absent key says nothing.
+ * an absent key says nothing. `xera` is canonical; an older file's `my_kortix`
+ * answers when `xera` is absent.
  */
 export function declaredBuiltinAgents(
   manifest: Record<string, unknown> | null | undefined,
@@ -40,40 +44,46 @@ export function declaredBuiltinAgents(
   if (!node || typeof node !== 'object' || Array.isArray(node)) return {};
   const declared: Partial<Record<BuiltinAgentKey, boolean>> = {};
   for (const key of BUILTIN_AGENT_KEYS) {
-    const value = (node as Record<string, unknown>)[key];
+    const value = declaredBuiltinAgentValue(node, key);
     if (typeof value === 'boolean') declared[key] = value;
   }
   return declared;
 }
 
 /**
- * Which built-in agents this project runs. Per key: in Dosco, Xera (`my_kortix`)
- * is on by default unless explicitly disabled (`declared.my_kortix === false`).
+ * Which built-in agents this project runs. Per key: in Dosco, Xera (`xera`) is
+ * on by default unless explicitly disabled (`declared.xera === false`). Both
+ * keys carry the resolved value: `my_kortix` is the pre-rename wire name that
+ * older SDKs and hosts still read.
  */
 export function resolveBuiltinAgents(
   declared: Partial<Record<BuiltinAgentKey, boolean>>,
-): Record<BuiltinAgentKey, boolean> {
-  return { my_kortix: declared.my_kortix !== false };
+): BuiltinAgentSwitches {
+  const xera = declared.xera !== false;
+  return { xera, my_kortix: xera };
 }
 
 /** {@link resolveBuiltinAgents} for a raw kortix.yaml manifest: what every API surface reads. */
 export function projectBuiltinAgents(
   manifest: Record<string, unknown> | null | undefined,
-): Record<BuiltinAgentKey, boolean> {
+): BuiltinAgentSwitches {
   return resolveBuiltinAgents(declaredBuiltinAgents(manifest));
 }
 
 /**
  * The built-in agent `agentName` names, when the project runs it. `null` for a
  * declared agent, and for a built-in the project turned off: that name is then
- * an ordinary (undeclared) agent name.
+ * an ordinary (undeclared) agent name. Reads the canonical key first, then an
+ * older key that mirrors it (`my_kortix`).
  */
 export function enabledBuiltinAgentKey(
   agentName: string | null | undefined,
-  builtinAgents: Record<BuiltinAgentKey, boolean>,
+  builtinAgents: Partial<Record<string, boolean>>,
 ): BuiltinAgentKey | null {
   const key = builtinAgentKeyOf(agentName);
-  return key && builtinAgents[key] ? key : null;
+  if (!key) return null;
+  if (builtinAgents[key] === true) return key;
+  return builtinAgentKeyAliases(key).some((alias) => builtinAgents[alias] === true) ? key : null;
 }
 
 /**
@@ -120,7 +130,7 @@ export function addMyKortixAgent(config: ProjectConfigSummary): ProjectConfigSum
         path: '',
         description: MY_KORTIX_DESCRIPTION,
         mode: 'primary',
-        // Turned on by `builtin_agents.my_kortix` in kortix.yaml.
+        // Turned on by `builtin_agents.xera` in kortix.yaml.
         source: 'kortix.yaml',
         platform: true,
         enabled: true,

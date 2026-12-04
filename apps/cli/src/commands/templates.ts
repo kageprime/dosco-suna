@@ -160,7 +160,7 @@ async function runAdd(argv: string[], json: boolean): Promise<number> {
         `  name: ${JSON.stringify(basename(root))}`,
         '',
         'builtin_agents:',
-        '  my_kortix: true',
+        '  xera: true',
         '',
         'default_agent: mykortix',
         '',

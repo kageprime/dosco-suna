@@ -85,7 +85,7 @@ describe('the starter manifest is the one kortix.yaml format', () => {
 
   test('it turns Xera on and makes it the default agent', () => {
     const manifest = parseManifestText(manifestFor()) as { builtin_agents?: unknown; default_agent?: unknown };
-    expect(manifest.builtin_agents).toEqual({ my_kortix: true });
+    expect(manifest.builtin_agents).toEqual({ xera: true });
     expect(manifest.default_agent).toBe('mykortix');
   });
 

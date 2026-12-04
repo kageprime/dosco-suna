@@ -34,9 +34,9 @@ export interface ProjectConfigSummary {
   /** The project's default agent. */
   default_agent: string | null;
   /** Which built-in agents the project runs (`builtin_agents` in kortix.yaml,
-   *  `true` = on, anything else off). Set by GET /detail;
-   *  `my_kortix` is the `mykortix` agent. */
-  builtin_agents?: { my_kortix: boolean };
+   *  `true` = on, anything else off). Set by GET /detail. `xera` is canonical;
+   *  `my_kortix` mirrors it for clients released before the rename. */
+  builtin_agents?: { xera: boolean; my_kortix: boolean };
   /** `kortix.yaml` declares the project's agents. The only value since kortix.yaml v3. */
   agent_discovery: 'declarative';
   agents: Array<{

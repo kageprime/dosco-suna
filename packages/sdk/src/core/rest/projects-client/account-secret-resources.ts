@@ -189,3 +189,24 @@ export async function listSessionProviderSecretPools(projectId: string, sessionI
 export async function setSessionProviderSecretPool(projectId: string, sessionId: string, providerId: string, secretIds: string[] | null) {
   return unwrap(await backendApi.put<SessionProviderSecretPool>(poolPath(projectId, sessionId, providerId), { secret_ids: secretIds }));
 }
+
+/** The account that pays first for a provider across the whole workspace. */
+export interface ProviderAccountPins {
+  /** `providerId → secretId`. A provider absent here rotates across every account. */
+  pins: Record<string, string>;
+  can_edit: boolean;
+}
+
+const pinsPath = (projectId: string) => `/workspaces/${encodeURIComponent(projectId)}/provider-account-pins`;
+
+export async function listProviderAccountPins(projectId: string) {
+  return unwrap(await backendApi.get<ProviderAccountPins>(pinsPath(projectId)));
+}
+
+/** Set (`secretId`) or clear (`null`) the workspace default account for one provider. */
+export async function setProviderAccountPin(projectId: string, providerId: string, secretId: string | null) {
+  return unwrap(await backendApi.put<{ provider_id: string; secret_id: string | null }>(
+    `${pinsPath(projectId)}/${encodeURIComponent(providerId)}`,
+    { secret_id: secretId },
+  ));
+}
