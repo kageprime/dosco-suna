@@ -165,6 +165,8 @@
     "promptedSessionKeys": "Ein anderes Mitglied hat in dieser Sitzung geschrieben, daher handelt sie nicht mehr für ihren Besitzer. Hier funktionieren nur Schlüssel, die mit dem ganzen Workspace geteilt sind.",
     "noPersonSessionKeys": "Diese Sitzung handelt für keine Person: Sie wurde vor den persönlichen Schlüsseln oder unbeaufsichtigt gestartet. Hier funktionieren nur Schlüssel, die mit dem ganzen Workspace geteilt sind. Starte eine neue Sitzung, um deine eigenen Schlüssel zu nutzen.",
     "projectDefaultShort": "Workspace-Standard",
+    "providerAccount": "Konto",
+    "providerAccountError": "Das Standardkonto konnte nicht geändert werden",
     "rateLimitDescription": "Das Gateway wechselt zwischen ausgewählten Schlüsseln, wenn ein Anbieter ein Ratenlimit meldet.",
     "opencodeDeviceDescription": "Kopieren Sie diesen Code. Öffnen Sie dann die OpenCode-Seite und geben Sie ihn ein, um Ihren Workspace zu verbinden.",
     "opencodeStarting": "Verbindung zu OpenCode wird hergestellt…",
@@ -25349,7 +25351,7 @@
       "project": {
         "title": "Workspace-Einstellung",
         "label": "My Kortix",
-        "help": "My Kortix ist in diesem Workspace an. Kortix pflegt Prompt und Tools. Zum Ausschalten entferne <code>builtin_agents.my_kortix</code> aus kortix.yaml oder setze es auf false."
+        "help": "My Kortix ist in diesem Workspace an. Kortix pflegt Prompt und Tools. Zum Ausschalten entferne <code>builtin_agents.xera</code> aus kortix.yaml oder setze es auf false."
       }
     },
     "modelView": {

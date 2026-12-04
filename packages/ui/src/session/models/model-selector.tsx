@@ -39,12 +39,7 @@ import { useModelConnectionGate } from './use-model-connection-gate';
 import { ModelPickerPanel } from './model-picker-panel';
 import { PickerUsageView } from './picker-usage-view';
 import { effortLabel, reasoningEffortChoices } from '../composer/reasoning-effort-selector';
-import {
-  SubscriptionAccountZone,
-  SubscriptionAccountsView,
-  subscriptionProviderOf,
-  type SubscriptionProvider,
-} from './subscription-switcher';
+import { subscriptionProviderOf, type SubscriptionProvider } from './subscription-switcher';
 import Hint from '../../primitives/hint';
 import { PROJECT_ACTIONS } from '../../internal/lib/project-actions';
 import { useProjectPageCans } from '../../internal/lib/use-project-can';
@@ -200,7 +195,6 @@ export function ModelSelector({
     chatGptPossible && !(modelAccess.data?.disabledProviders ?? []).includes('codex');
   const [chatGptOpen, setChatGptOpen] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
-  const [accountViewOpen, setAccountViewOpen] = useState(false);
   // Every write this picker offers is `project.model.write` on the API.
   const caps = useProjectPageCans(projectId ?? undefined);
   const canManageModels =
@@ -221,9 +215,9 @@ export function ModelSelector({
     ? <span className="bg-primary/10 inline-block h-3.5 w-20 animate-pulse rounded-md" aria-hidden="true" />
     : displayName;
 
-  // A subscription model names the login that pays for it: the picker grows a
-  // compact account footer under the list, so switching the ChatGPT or Claude
-  // login a turn runs on needs no trip to Customize.
+  // The usage view names the provider whose accounts it opens on. Which login
+  // pays is a workspace default now, set in Manage models → providers; this
+  // sheet only picks the model.
   const subscriptionProvider: SubscriptionProvider | null = current ? subscriptionProviderOf(current) : null;
 
   const effortChoices =
@@ -241,8 +235,6 @@ export function ModelSelector({
     if (!open) {
       setSearch('');
       setUsageOpen(false);
-      // Back to the list on every open; sub-views are not preferences.
-      setAccountViewOpen(false);
     }
   }, [open]);
 
@@ -297,12 +289,7 @@ export function ModelSelector({
     [openConnectProvider, setOpen],
   );
 
-  const handleOpenUsage = useCallback(() => {
-    setAccountViewOpen(false);
-    setUsageOpen(true);
-  }, []);
-
-  const handleOpenAccounts = useCallback(() => setAccountViewOpen(true), []);
+  const handleOpenUsage = useCallback(() => setUsageOpen(true), []);
 
   const handleOpenChatGpt = useCallback(() => {
     setOpen(false);
@@ -335,14 +322,6 @@ export function ModelSelector({
     setOpen(false);
     openUpgrade();
   }, [openUpgrade, setOpen]);
-
-  const handleConnectAnotherAccount = useCallback(() => {
-    setAccountViewOpen(false);
-    // ChatGPT adds a login in its own accounts sheet; the others connect in
-    // the provider sheet. Both leave this popover.
-    if (subscriptionProvider === 'codex' && chatGptAvailable) handleOpenChatGpt();
-    else handleOpenProviderModal('providers');
-  }, [subscriptionProvider, chatGptAvailable, handleOpenChatGpt, handleOpenProviderModal]);
 
   const searchRight =
     canManageModels && canConnectProvider ? (
@@ -416,17 +395,6 @@ export function ModelSelector({
     </>
   );
 
-  const subscriptionModel = current ?? null;
-  const accountFooter =
-    subscriptionProvider && subscriptionModel ? (
-      <SubscriptionAccountZone
-        providerId={subscriptionProvider}
-        model={subscriptionModel}
-        onOpenAccounts={handleOpenAccounts}
-        onViewUsage={projectId ? handleOpenUsage : undefined}
-      />
-    ) : undefined;
-
   const panelEffort = showEffort
     ? {
         choices: effortChoices,
@@ -436,39 +404,28 @@ export function ModelSelector({
     : undefined;
 
   const pickerSurface = (
-    subscriptionProvider && subscriptionModel && accountViewOpen ? (
-      <SubscriptionAccountsView
-        providerId={subscriptionProvider}
-        model={subscriptionModel}
-        onBack={() => setAccountViewOpen(false)}
-        onConnectAccount={handleConnectAnotherAccount}
-        onViewUsage={projectId ? handleOpenUsage : undefined}
-      />
-    ) : (
-      <ModelPickerPanel
-        browseModels={browseModels}
-        pickableModels={pickableModels}
-        searchModels={visibleModels}
-        search={search}
-        onSearchChange={setSearch}
-        searchRight={searchRight}
-        selected={availableSelectedModel ?? null}
-        accountDefault={defaultControls?.accountDefault ?? null}
-        onPick={handleSelect}
-        isFavorite={pickerModelStore.isFavorite}
-        setFavorite={pickerModelStore.setFavorite}
-        loading={modelsLoading || entitlementsPending}
-        emptyState={noModelsState}
-        searchEmpty={searchEmptyState}
-        onConnectChatGpt={chatGptAvailable ? handleOpenChatGpt : undefined}
-        connectLabel={tPooled('connect')}
-        onViewUsage={projectId ? handleOpenUsage : undefined}
-        effort={panelEffort}
-        footer={accountFooter}
-        autoFocusSearch
-        onForeignDialog={closePicker}
-      />
-    )
+    <ModelPickerPanel
+      browseModels={browseModels}
+      pickableModels={pickableModels}
+      searchModels={visibleModels}
+      search={search}
+      onSearchChange={setSearch}
+      searchRight={searchRight}
+      selected={availableSelectedModel ?? null}
+      accountDefault={defaultControls?.accountDefault ?? null}
+      onPick={handleSelect}
+      isFavorite={pickerModelStore.isFavorite}
+      setFavorite={pickerModelStore.setFavorite}
+      loading={modelsLoading || entitlementsPending}
+      emptyState={noModelsState}
+      searchEmpty={searchEmptyState}
+      onConnectChatGpt={chatGptAvailable ? handleOpenChatGpt : undefined}
+      connectLabel={tPooled('connect')}
+      onViewUsage={projectId ? handleOpenUsage : undefined}
+      effort={panelEffort}
+      autoFocusSearch
+      onForeignDialog={closePicker}
+    />
   );
 
   const inline = appearance === 'inline';
@@ -562,18 +519,7 @@ export function ModelSelector({
                 onManageProviders={canConnectProvider ? (id) => handleOpenProviderModal('providers', id ?? 'google') : undefined}
               />
             ) : (
-              <div
-                className="flex min-h-0 flex-1 flex-col"
-                onKeyDown={(event) => {
-                  // Escape backs out of the account sub-view before it closes the popover.
-                  if (accountViewOpen && event.key === 'Escape') {
-                    event.stopPropagation();
-                    setAccountViewOpen(false);
-                  }
-                }}
-              >
-                {pickerSurface}
-              </div>
+              <div className="flex min-h-0 flex-1 flex-col">{pickerSurface}</div>
             )}
           </div>
         </CommandPopoverContent>

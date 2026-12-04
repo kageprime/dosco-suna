@@ -165,6 +165,8 @@
     "promptedSessionKeys": "另一位成员已在此会话中发送消息，因此它不再代表其所有者。这里只能使用与整个工作区共享的密钥。",
     "noPersonSessionKeys": "此会话不代表任何人：它在个人密钥出现之前或在无人值守时启动。这里只能使用与整个工作区共享的密钥。开始新会话即可使用你自己的密钥。",
     "projectDefaultShort": "工作区默认值",
+    "providerAccount": "账户",
+    "providerAccountError": "无法更改默认账户",
     "rateLimitDescription": "当提供商触发速率限制时，网关会轮换使用已选密钥。",
     "opencodeDeviceDescription": "复制此代码，然后打开 OpenCode 页面并输入它以连接你的工作区。",
     "opencodeStarting": "正在连接 OpenCode…",
@@ -25349,7 +25351,7 @@
       "project": {
         "title": "工作区设置",
         "label": "My Kortix",
-        "help": "此工作区已开启 My Kortix。Kortix 维护它的提示词和工具。要关闭它，请从 kortix.yaml 中删除 <code>builtin_agents.my_kortix</code>，或将其设为 false。"
+        "help": "此工作区已开启 My Kortix。Kortix 维护它的提示词和工具。要关闭它，请从 kortix.yaml 中删除 <code>builtin_agents.xera</code>，或将其设为 false。"
       }
     },
     "modelView": {

@@ -1,6 +1,6 @@
 /**
  * My Kortix, the built-in agent (slug `mykortix`), and its kortix.yaml switch
- * `builtin_agents.my_kortix` (`true` = on; anything else off). The agent page and the CLI read
+ * `builtin_agents.xera` (`true` = on; anything else off). The agent page and the CLI read
  * `GET /agents/meta/config`; it answered `404 No agent "meta" declared in
  * kortix.yaml` for an agent `/detail` lists. In-process app, real DB, real git.
  */
@@ -27,7 +27,7 @@ const ACCOUNT = crypto.randomUUID();
 const OWNER = crypto.randomUUID();
 /** `builtin_agents: { my_kortix: true }`, `default_agent: kortix`. */
 const ON = crypto.randomUUID();
-/** `builtin_agents: { my_kortix: true }`, `default_agent: mykortix`. */
+/** `builtin_agents: { xera: true }`, `default_agent: mykortix`. */
 const ON_DEFAULT = crypto.randomUUID();
 /** No `builtin_agents` key: My Kortix is off. */
 const ABSENT = crypto.randomUUID();
@@ -62,7 +62,7 @@ const secrets: Record<string, string> = {};
 beforeAll(async () => {
   const on = createLocalGitUpstream('builtin-agents-on', { 'kortix.yaml': manifest('builtin_agents:\n  my_kortix: true\n') });
   const onDefault = createLocalGitUpstream('builtin-agents-on-default', {
-    'kortix.yaml': manifest('builtin_agents:\n  my_kortix: true\n', 'mykortix'),
+    'kortix.yaml': manifest('builtin_agents:\n  xera: true\n', 'mykortix'),
   });
   const absent = createLocalGitUpstream('builtin-agents-absent', { 'kortix.yaml': manifest('') });
   const off = createLocalGitUpstream('builtin-agents-off', {
@@ -117,7 +117,7 @@ const call = (projectId: string, path: string, init: RequestInit = {}) =>
 interface Detail {
   config: {
     default_agent: string | null;
-    builtin_agents?: { my_kortix: boolean };
+    builtin_agents?: { xera: boolean; my_kortix: boolean };
     agents: Array<{ name: string; platform?: boolean; description: string | null }>;
   };
 }
@@ -128,10 +128,10 @@ async function detail(projectId: string): Promise<Detail['config']> {
   return ((await res.json()) as Detail).config;
 }
 
-describe('builtin_agents.my_kortix: true (on)', () => {
+describe('builtin_agents.xera: true (on)', () => {
   test('GET /detail lists My Kortix first and keeps the manifest default agent', async () => {
     const config = await detail(ON);
-    expect(config.builtin_agents).toEqual({ my_kortix: true });
+    expect(config.builtin_agents).toEqual({ xera: true, my_kortix: true });
     expect(config.default_agent).toBe('kortix');
     expect(config.agents.map((agent) => agent.name)).toEqual(['mykortix', 'kortix']);
     expect(config.agents[0]).toMatchObject({ platform: true });
@@ -140,7 +140,7 @@ describe('builtin_agents.my_kortix: true (on)', () => {
 
   test('`default_agent: mykortix` makes My Kortix the default, like any declared agent', async () => {
     const config = await detail(ON_DEFAULT);
-    expect(config.builtin_agents).toEqual({ my_kortix: true });
+    expect(config.builtin_agents).toEqual({ xera: true, my_kortix: true });
     expect(config.default_agent).toBe('mykortix');
     expect(config.agents.map((agent) => agent.name)).toEqual(['mykortix', 'kortix']);
   });
@@ -148,12 +148,12 @@ describe('builtin_agents.my_kortix: true (on)', () => {
   test('GET /agents/mykortix/config, and the old /agents/meta/config, answer the read-only built-in view, not 404', async () => {
     const legacy = await call(ON, '/agents/meta/config');
     expect(legacy.status).toBe(200);
-    expect(await legacy.json()).toMatchObject({ agent: 'mykortix', builtin: 'my_kortix', editable: false });
+    expect(await legacy.json()).toMatchObject({ agent: 'mykortix', builtin: 'xera', editable: false });
     const res = await call(ON, '/agents/mykortix/config');
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
       agent: 'mykortix',
-      builtin: 'my_kortix',
+      builtin: 'xera',
       editable: false,
       block: null,
       schema_version: 3,
@@ -180,13 +180,13 @@ describe('builtin_agents.my_kortix: true (on)', () => {
 
 for (const [label, projectId] of [
   ['no builtin_agents key (off)', () => ABSENT],
-  ['builtin_agents.my_kortix: false (off)', () => OFF],
+  ['builtin_agents.xera: false (off)', () => OFF],
   ['no builtin_agents key, a stored `meta_agent: true` from the removed flag (inert: off)', () => LEGACY_ON],
 ] as const) {
   describe(label, () => {
     test('GET /detail lists only the declared agents and keeps the manifest default', async () => {
       const config = await detail(projectId());
-      expect(config.builtin_agents).toEqual({ my_kortix: false });
+      expect(config.builtin_agents).toEqual({ xera: false, my_kortix: false });
       expect(config.default_agent).toBe('kortix');
       expect(config.agents.map((agent) => agent.name)).toEqual(['kortix']);
     });
@@ -213,7 +213,7 @@ for (const [label, projectId] of [
 describe('a file with an error that voids every key', () => {
   test('without the key: My Kortix is off, and naming it is refused with 409', async () => {
     const config = await detail(BROKEN);
-    expect(config.builtin_agents).toEqual({ my_kortix: false });
+    expect(config.builtin_agents).toEqual({ xera: false, my_kortix: false });
     expect(config.agents.map((agent) => agent.name)).not.toContain('mykortix');
     const res = await call(BROKEN, '/sessions', { method: 'POST', body: JSON.stringify({ agent_name: 'mykortix' }) });
     expect(res.status).toBe(409);
@@ -222,7 +222,7 @@ describe('a file with an error that voids every key', () => {
 
   test('with `my_kortix: true`: My Kortix stays on and is the default, so that it can fix the file', async () => {
     const config = await detail(BROKEN_ON);
-    expect(config.builtin_agents).toEqual({ my_kortix: true });
+    expect(config.builtin_agents).toEqual({ xera: true, my_kortix: true });
     expect(config.default_agent).toBe('mykortix');
     expect(config.agents[0]?.name).toBe('mykortix');
   });
@@ -233,7 +233,7 @@ describe('a file that is not YAML (repair mode)', () => {
     const res = await call(SYNTAX, '/detail');
     expect(res.status).toBe(200);
     const config = ((await res.json()) as Detail & { config: { manifest_health: { issues: Array<{ path: string; line?: number }> } } }).config;
-    expect(config.builtin_agents).toEqual({ my_kortix: true });
+    expect(config.builtin_agents).toEqual({ xera: true, my_kortix: true });
     expect(config.agents.map((agent) => agent.name)).toEqual(['mykortix']);
     expect(config.manifest_health.issues).toEqual([
       expect.objectContaining({ path: '<yaml>', line: 9, message: expect.stringContaining('Map keys must be unique') }),
@@ -243,7 +243,7 @@ describe('a file that is not YAML (repair mode)', () => {
   test('GET /agents/mykortix/config answers the built-in view; a project agent answers 409 manifest_invalid', async () => {
     const builtin = await call(SYNTAX, '/agents/mykortix/config');
     expect(builtin.status).toBe(200);
-    expect(await builtin.json()).toMatchObject({ agent: 'mykortix', builtin: 'my_kortix', editable: false });
+    expect(await builtin.json()).toMatchObject({ agent: 'mykortix', builtin: 'xera', editable: false });
     const project = await call(SYNTAX, '/agents/kortix/config');
     expect(project.status).toBe(409);
     expect(await project.json()).toMatchObject({ code: 'manifest_invalid', error: expect.stringContaining('Map keys must be unique') });
@@ -279,7 +279,7 @@ describe('a file that is not YAML, with a valid commit before it (last good vers
     const res = await call(LAST_GOOD, '/detail');
     expect(res.status).toBe(200);
     const config = ((await res.json()) as Detail & { config: { manifest_health: { issues: Array<{ path: string; message: string }> } } }).config;
-    expect(config.builtin_agents).toEqual({ my_kortix: false });
+    expect(config.builtin_agents).toEqual({ xera: false, my_kortix: false });
     expect(config.default_agent).toBe('kortix');
     expect(config.agents.map((agent) => agent.name)).toEqual(['kortix']);
     expect(config.manifest_health.issues).toEqual([

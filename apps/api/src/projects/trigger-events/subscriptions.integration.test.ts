@@ -74,7 +74,7 @@ mock.module('../agents/parse', () => ({
   loadProjectAgents: async () => {
     manifestReads += 1;
     if (manifestDefaultAgent instanceof Error) throw manifestDefaultAgent;
-    return { specs: [], errors: [], defaultAgent: manifestDefaultAgent, builtinAgents: { my_kortix: false }, manifest: null };
+    return { specs: [], errors: [], defaultAgent: manifestDefaultAgent, builtinAgents: { xera: false, my_kortix: false }, manifest: null };
   },
 }));
 

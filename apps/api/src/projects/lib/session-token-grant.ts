@@ -251,8 +251,9 @@ async function loadStoredSessionGrant(sessionId: string): Promise<AgentGrant | n
 }
 
 /**
- * Does this project run My Kortix? kortix.yaml `builtin_agents.my_kortix: true`,
- * as session create resolves it; anything the file says or lacks is off.
+ * Does this project run Xera? kortix.yaml `builtin_agents.xera: true` (or the
+ * older `my_kortix: true`), as session create resolves it; anything the file
+ * says or lacks is off.
  * A file that cannot be read or parsed is no answer and answers `true`: a
  * running session is not refused on a git failure, and the grant re-mint keeps
  * its last known good grant or fails closed on its own. A new session reads
@@ -273,7 +274,7 @@ async function myKortixEnabled(projectId: string): Promise<boolean> {
           { forceRefresh: 'tip-proof', rethrowReadErrors: true },
         )
       : null;
-    return loaded?.builtinAgents?.my_kortix === true;
+    return loaded?.builtinAgents?.xera === true;
   } catch {
     return true;
   }

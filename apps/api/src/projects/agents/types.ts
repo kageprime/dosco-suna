@@ -4,6 +4,12 @@ import type { BuiltinAgentKey } from '@kortix/shared';
 
 export { MANIFEST_FILENAME } from '@kortix/manifest-schema';
 
+/**
+ * The resolved `builtin_agents` switches. `xera` is canonical; `my_kortix`
+ * carries the same value for SDKs and hosts released before the rename.
+ */
+export type BuiltinAgentSwitches = Record<BuiltinAgentKey, boolean> & { my_kortix: boolean };
+
 /** `"all"` = every grantable action / every project connector (capped at the user). */
 export type GrantSet = string[] | 'all';
 
@@ -91,8 +97,9 @@ export interface LoadedAgents {
   issues?: ManifestIssue[];
   /** Which built-in agents the project runs, resolved by
    *  `projectBuiltinAgents` (lib/my-kortix-agent.ts): `builtin_agents.<key>: true`
-   *  = on, anything else off. Unset = off. */
-  builtinAgents?: Record<BuiltinAgentKey, boolean>;
+   *  = on, anything else off. Unset = off. `xera` is canonical; `my_kortix`
+   *  carries the same value for clients released before the rename. */
+  builtinAgents?: BuiltinAgentSwitches;
   /** Set when kortix.yaml is not YAML: the parser's message. The project is in
    *  repair mode: only My Dosco runs, and a session for any other agent is
    *  refused with 422 `manifest_invalid`. */

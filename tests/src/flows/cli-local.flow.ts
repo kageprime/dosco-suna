@@ -62,7 +62,7 @@ flow('INIT-1', { domain: 'cli', routes: [] }, async (ctx) => {
         check('no .kortix/ folder', !sb.exists('init-one/.kortix'), false, sb.exists('init-one/.kortix'));
         const manifest = readFileSync(join(sb.cwd, 'init-one', 'kortix.yaml'), 'utf8');
         const starterShape =
-          manifest.includes('builtin_agents:\n  my_kortix: true') &&
+          manifest.includes('builtin_agents:\n  xera: true') &&
           manifest.includes('default_agent: mykortix') &&
           manifest.includes('prompt_file: agents/worker.md');
         check(

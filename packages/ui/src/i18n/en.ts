@@ -158,6 +158,8 @@ const catalog = {
     "promptedSessionKeys": "Another member has prompted this session, so it no longer acts for its owner. Only keys shared with the whole workspace work here.",
     "noPersonSessionKeys": "This session does not act for a person: it started before personal keys existed, or unattended. Only keys shared with the whole workspace work here. Start a new session to use your own keys.",
     "projectDefaultShort": "Workspace default",
+    "providerAccount": "Account",
+    "providerAccountError": "The account default could not be changed",
     "rateLimitDescription": "The gateway rotates through selected keys when a provider reports a rate limit.",
     "opencodeDeviceDescription": "Copy this code. Then open the OpenCode page and enter it to connect your workspace.",
     "opencodeStarting": "Connecting to OpenCode…",
@@ -8722,7 +8724,7 @@ const catalog = {
       "project": {
         "title": "Workspace setting",
         "label": "Xera",
-        "help": "Xera is on in this workspace. Dosco maintains its prompt and tools. To turn it off, delete <code>builtin_agents.my_kortix</code> from kortix.yaml or set it to false."
+        "help": "Xera is on in this workspace. Dosco maintains its prompt and tools. To turn it off, delete <code>builtin_agents.xera</code> from kortix.yaml or set it to false."
       }
     },
     "modelView": {

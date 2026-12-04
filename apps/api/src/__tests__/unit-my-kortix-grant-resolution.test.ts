@@ -24,8 +24,8 @@ import { remintDecisionFor } from '../projects/lib/session-token-grant';
 import { agentGrantDiffers } from '../projects/lib/secret-grant';
 
 // Both shapes run My Dosco: since #11578 it is on only when kortix.yaml sets
-// `builtin_agents.my_kortix: true`.
-const UNGOVERNED: LoadedAgents = { specs: [], errors: [], defaultAgent: null, builtinAgents: { my_kortix: true } };
+// `builtin_agents.xera: true`.
+const UNGOVERNED: LoadedAgents = { specs: [], errors: [], defaultAgent: null, builtinAgents: { xera: true, my_kortix: true } };
 
 const GOVERNED: LoadedAgents = {
   specs: [
@@ -46,7 +46,7 @@ const GOVERNED: LoadedAgents = {
   ] as unknown as LoadedAgents['specs'],
   errors: [],
   defaultAgent: 'kortix',
-  builtinAgents: { my_kortix: true },
+  builtinAgents: { xera: true, my_kortix: true },
 };
 
 const UNREADABLE: LoadedAgents = {
@@ -73,7 +73,7 @@ describe('grantFromLoadedAgents — the reserved meta coordinator', () => {
     // only on an explicit `my_kortix: true`.
     expect(grantFromLoadedAgents('meta', UNREADABLE)).toEqual(disabledMyKortixAgentGrant());
     expect(grantFromLoadedAgents('meta', { ...GOVERNED, builtinAgents: undefined })).toEqual(disabledMyKortixAgentGrant());
-    expect(grantFromLoadedAgents('meta', { ...UNGOVERNED, builtinAgents: { my_kortix: false } })).toEqual(disabledMyKortixAgentGrant());
+    expect(grantFromLoadedAgents('meta', { ...UNGOVERNED, builtinAgents: { xera: false, my_kortix: false } })).toEqual(disabledMyKortixAgentGrant());
   });
 
   test('holds every connector and secret its person can use, on every manifest shape (AGENT = HUMAN)', () => {
@@ -127,23 +127,21 @@ describe('grantFromLoadedAgents — no other principal is widened', () => {
 
   test('an agent named meta-something is NOT the reserved coordinator', () => {
     // The reserved name is exact (`isMyKortixAgentName`). A near-miss must fall
-    // through to ordinary manifest resolution.
+    // through to ordinary manifest resolution. Matching is case-insensitive, so
+    // `Meta` is the coordinator itself, not a near-miss.
     expect(grantFromLoadedAgents('meta-worker', GOVERNED)).toEqual({
       agent: 'meta-worker',
       permissions: [],
       connectors: [],
       env: [],
     });
-    expect(grantFromLoadedAgents('Meta', GOVERNED)).toEqual({
-      agent: 'Meta',
-      permissions: [],
-      connectors: [],
-      env: [],
-    });
+    expect(grantFromLoadedAgents('Meta', GOVERNED)).toEqual(myKortixAgentGrant());
   });
 
   test('an ungoverned project still resolves every ordinary agent to unrestricted', () => {
-    expect(grantFromLoadedAgents('kortix', UNGOVERNED)).toBeNull();
+    expect(grantFromLoadedAgents('someone', UNGOVERNED)).toBeNull();
     expect(grantFromLoadedAgents('anything', UNGOVERNED)).toBeNull();
+    // `kortix` is one of the coordinator's legacy slugs, not an ordinary name.
+    expect(grantFromLoadedAgents('kortix', UNGOVERNED)).toEqual(myKortixAgentGrant());
   });
 });

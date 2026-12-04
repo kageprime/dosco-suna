@@ -48,7 +48,8 @@ function configFixture(): ProjectConfigSummary {
     is_kortix_repo: true,
     signals: { manifest: true },
     manifest_raw: 'name: detail-config-test\nagents:\n  writer:\n    description: Writes.\n',
-    manifest: { name: 'detail-config-test' },
+    // Xera is off in this fixture: these tests characterize the repo-declared surface, not the built-in agent.
+    manifest: { name: 'detail-config-test', builtin_agents: { xera: false } },
     manifest_health: manifestHealthOf('kortix.yaml', []),
     env: { required: [], optional: [] },
     default_agent: 'writer',
@@ -238,7 +239,7 @@ describe('GET /:projectId/detail — characterization of the detail bundle', () 
     expect(body.config.manifest_raw).toBe(configFixture().manifest_raw);
     expect(body.config.default_agent).toBe('writer');
     expect(body.config.agents).toEqual(configFixture().agents);
-    expect(body.config.builtin_agents).toEqual({ my_kortix: false });
+    expect(body.config.builtin_agents).toEqual({ xera: false, my_kortix: false });
     // Both skills stay: the unflagged one always, the flagged one while its
     // flag is on (this run: on).
     expect(body.config.skills).toEqual(configFixture().skills);
@@ -292,7 +293,8 @@ describe('GET /:projectId/detail — characterization of the detail bundle', () 
     expect('manifest' in body.config).toBe(false);
     expect(body.config.is_kortix_repo).toBe(false);
     expect((body.config.manifest_health as { state: string }).state).toBe('repository_disconnected');
-    expect(body.config.agents).toEqual([]);
+    // No repo, no manifest: Xera still runs (on by default, or repair mode) so it can fix the workspace.
+    expect((body.config.agents as { name: string }[]).map((a) => a.name)).toEqual(['mykortix']);
     expect(body.config.skills).toEqual([]);
     expect(body.config.commands).toEqual([]);
     expect(body.file_count).toBe(0);

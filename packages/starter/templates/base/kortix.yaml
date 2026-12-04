@@ -10,7 +10,7 @@ project:
 # Built-in agents. Xera, the coordinator you talk to, routes each task to the
 # right agent below. Delete this key or set it to false to leave it out.
 builtin_agents:
-  my_kortix: true
+  xera: true
 
 # The agent a session or trigger runs when it names none. Xera hands
 # work to `worker` by name; a helper it starts without naming an agent works

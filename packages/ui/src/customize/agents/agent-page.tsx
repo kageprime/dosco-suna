@@ -375,7 +375,7 @@ function PlatformAgentPage({
             <BannerAlertDescription>
               {MY_KORTIX_DISPLAY_NAME} is Dosco&apos;s built-in coordinator agent (slug{' '}
               <span className="font-mono">{MY_KORTIX_AGENT_NAME}</span>). Its system prompt and built-in tools are
-              maintained by the platform. Toggle <span className="font-mono">builtin_agents.my_kortix</span> in{' '}
+              maintained by the platform. Toggle <span className="font-mono">builtin_agents.xera</span> in{' '}
               <span className="font-mono">kortix.yaml</span> to enable or disable it for this workspace.
             </BannerAlertDescription>
           </BannerAlert>

@@ -88,7 +88,15 @@ import {
 } from './index.v2';
 import { safeAgentFile, safeRepoPath, safeToolFile } from './layout';
 import { validateEvals } from './evals';
-import { BUILTIN_AGENT_KEYS, BUILTIN_AGENTS, LEGACY_MY_KORTIX_AGENT_NAME, type BuiltinAgentKey } from '@kortix/shared/my-kortix-agent';
+import {
+  ACCEPTED_BUILTIN_AGENT_KEYS,
+  BUILTIN_AGENT_KEYS,
+  BUILTIN_AGENTS,
+  canonicalBuiltinAgentKey,
+  declaredBuiltinAgentValue,
+  LEGACY_MY_KORTIX_AGENT_NAME,
+  type BuiltinAgentKey,
+} from '@kortix/shared/my-kortix-agent';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -330,7 +338,7 @@ export interface ManifestV3 {
   spaces?: Record<string, SpaceV3>;
   /** Eval suites: name → a Harbor-style job config, or `config: <path>` to one (`./evals.ts`). */
   evals?: Record<string, Record<string, unknown>>;
-  /** Built-in agents the platform injects, keyed by built-in (`my_kortix`). `true` adds it to the project; absent or `false` = off. */
+  /** Built-in agents the platform injects, keyed by built-in (`xera`). `true` adds it to the project; absent or `false` = off. `my_kortix` is still accepted from older files. */
   builtin_agents?: Partial<Record<BuiltinAgentKey, boolean>>;
   agents: Record<string, AgentBlockV3>;
 }
@@ -491,7 +499,7 @@ export function validateManifestBody(parsed: Record<string, unknown>, issues: Ma
   const agents = validateAgentsV3(parsed.agents, 'agents', registry, issues);
   warnOnManyPrimaryAgents(parsed.agents, 'agents', issues);
   validateBuiltinAgentsV3(parsed.builtin_agents, 'builtin_agents', agents, issues);
-  validateDefaultAgentV3(parsed.default_agent, 'default_agent', agents, myKortixDeclaredOn(parsed.builtin_agents), issues);
+  validateDefaultAgentV3(parsed.default_agent, 'default_agent', agents, xeraDeclaredOn(parsed.builtin_agents), issues);
   validateTriggerAgentRefsV2(parsed.triggers, 'triggers', [...agents.keys()], issues);
   validateAgentPolicySetRefs(parsed.agents, parsed.connectors, 'agents', issues);
   validateEvals(parsed.evals, 'evals', issues, [...agents.keys()]);
@@ -963,18 +971,19 @@ function validateToolGrantV3(value: unknown, where: string, known: Set<string>, 
 /**
  * `builtin_agents`: built-in key → on/off. `true` = on. Absent or `false` = off,
  * like an agent the file does not declare. A built-in's
- * slug (`mykortix` for My Kortix, and its old `meta`) is reserved whatever the switch says: the
+ * slug (`mykortix` for Xera, and its old `meta`) is reserved whatever the switch says: the
  * platform keys that slug's grant, prompt and sandbox, so a declared block
- * would never run as written.
+ * would never run as written. `xera` is the key; `my_kortix` is still accepted
+ * from older files.
  */
 function validateBuiltinAgentsV3(node: unknown, path: string, agents: AgentScanV3, issues: ManifestIssue[]): void {
   if (node !== undefined && node !== null) {
     if (!isTable(node)) {
-      issues.push({ path, message: `\`${path}\` must be a map of built-in agent to true or false (${BUILTIN_AGENT_KEYS.join(', ')}).`, severity: 'error' });
+      issues.push({ path, message: `\`${path}\` must be a map of built-in agent to true or false (${ACCEPTED_BUILTIN_AGENT_KEYS.join(', ')}).`, severity: 'error' });
     } else {
       for (const [key, value] of Object.entries(node)) {
-        if (!(BUILTIN_AGENT_KEYS as string[]).includes(key)) {
-          issues.push({ path: `${path}.${key}`, message: `unknown built-in agent "${key}". Built-in agents: ${BUILTIN_AGENT_KEYS.join(', ')}.`, severity: 'error' });
+        if (!canonicalBuiltinAgentKey(key)) {
+          issues.push({ path: `${path}.${key}`, message: `unknown built-in agent "${key}". Built-in agents: ${ACCEPTED_BUILTIN_AGENT_KEYS.join(', ')}.`, severity: 'error' });
         } else if (typeof value !== 'boolean') {
           issues.push({ path: `${path}.${key}`, message: `\`${path}.${key}\` must be true or false.`, severity: 'error' });
         }
@@ -983,8 +992,8 @@ function validateBuiltinAgentsV3(node: unknown, path: string, agents: AgentScanV
   }
   for (const key of BUILTIN_AGENT_KEYS) {
     const { agent: slug, displayName } = BUILTIN_AGENTS[key];
-    // My Kortix's slug before the rename stays reserved: every read still treats it as My Kortix.
-    for (const agent of key === 'my_kortix' ? [slug, LEGACY_MY_KORTIX_AGENT_NAME] : [slug]) {
+    // Xera's slug before the rename stays reserved: every read still treats it as Xera.
+    for (const agent of key === 'xera' ? [slug, LEGACY_MY_KORTIX_AGENT_NAME] : [slug]) {
       if (agents.has(agent)) {
         issues.push({ path: `agents.${agent}`, message: `"${agent}" is reserved for ${displayName}, the built-in agent. Rename this agent. To turn ${displayName} on, set \`${path}.${key}: true\`.`, severity: 'error' });
       }
@@ -992,21 +1001,21 @@ function validateBuiltinAgentsV3(node: unknown, path: string, agents: AgentScanV
   }
 }
 
-/** Does `builtin_agents` turn My Kortix on (`my_kortix: true`)? */
-function myKortixDeclaredOn(node: unknown): boolean {
-  return isTable(node) && node.my_kortix === true;
+/** Does `builtin_agents` turn Xera on (`xera: true`, or the older `my_kortix: true`)? */
+function xeraDeclaredOn(node: unknown): boolean {
+  return declaredBuiltinAgentValue(node, 'xera') === true;
 }
 
-function validateDefaultAgentV3(node: unknown, path: string, agents: AgentScanV3, myKortixOn: boolean, issues: ManifestIssue[]): void {
-  // Omitted: a session or trigger that names no agent runs My Kortix when it is on.
+function validateDefaultAgentV3(node: unknown, path: string, agents: AgentScanV3, xeraOn: boolean, issues: ManifestIssue[]): void {
+  // Omitted: a session or trigger that names no agent runs Xera when it is on.
   if (node === undefined || node === null) return;
   const name = typeof node === 'string' ? node.trim() : '';
   const scan = agents.get(name);
   if (!name) {
     issues.push({ path, message: '`default_agent` must be the name of a declared primary agent, or `mykortix`.', severity: 'error' });
-  } else if (name === BUILTIN_AGENTS.my_kortix.agent) {
-    // My Kortix is a default like any agent, once the file turns it on.
-    if (!myKortixOn) issues.push({ path, message: `"${name}" is My Kortix, the built-in agent. Set \`builtin_agents.my_kortix: true\` to make it the default.`, severity: 'error' });
+  } else if (name === BUILTIN_AGENTS.xera.agent) {
+    // Xera is a default like any agent, once the file turns it on.
+    if (!xeraOn) issues.push({ path, message: `"${name}" is Xera, the built-in agent. Set \`builtin_agents.xera: true\` to make it the default.`, severity: 'error' });
   } else if (!scan) {
     issues.push({ path, message: `"${name}" is not a declared agent.`, severity: 'error' });
   } else if (!scan.enabled) {

@@ -256,7 +256,7 @@ error:
 | An agent or a trigger | That entry is off. A session that names the agent fails with the issue. |
 | A connector, App, skill, tool, command, extension, space or sandbox template | That entry is gone. |
 | `project` or `default_agent` | The key falls back to its default. |
-| Anything else (`env`, `sandbox`, `policy`, `policies`, `approvals`, `imports`, an unknown format version, YAML syntax) | No workspace agent runs. Xera runs when the file sets `builtin_agents.my_kortix: true`, so it can fix the file. |
+| Anything else (`env`, `sandbox`, `policy`, `policies`, `approvals`, `imports`, an unknown format version, YAML syntax) | No workspace agent runs. Xera runs when the file sets `builtin_agents.xera: true`, so it can fix the file. |
 
 Each rule only takes access away. The workspace page shows the errors and
 the warnings without a fix id, with **Fix with Xera**. Every session's

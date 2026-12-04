@@ -17,7 +17,7 @@ mock.module('../../shared/audit', () => ({ recordAuditEvent: async () => {} }));
 /** The manifest's agents. */
 let agentSpecs: Array<Record<string, unknown>> = [];
 mock.module('../agents', () => ({
-  loadProjectAgents: async () => ({ specs: agentSpecs, errors: [], defaultAgent: 'default', builtinAgents: { my_kortix: false } }),
+  loadProjectAgents: async () => ({ specs: agentSpecs, errors: [], defaultAgent: 'default', builtinAgents: { xera: false, my_kortix: false } }),
   agentGrantAllowsRepository: () => agentAllowsRepository,
   sandboxFromLoadedAgents: () => null,
 }));
@@ -73,7 +73,7 @@ import { createProjectSession } from './sessions';
 
 // My Kortix runs only when kortix.yaml turns it on. This suite characterizes the
 // ordinary (non-My Kortix) session-create path — model pin, metadata fields,
-// sandbox slug — so its mocked manifest sets `builtin_agents.my_kortix: false`.
+// sandbox slug — so its mocked manifest sets `builtin_agents.xera: false`.
 // The My Kortix path has its own coverage in unit-my-kortix-agent.test.ts.
 const project = {
   projectId: 'synthetic-project', accountId: 'synthetic-account', defaultBranch: 'main',

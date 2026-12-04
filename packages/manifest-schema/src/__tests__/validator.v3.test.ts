@@ -202,48 +202,53 @@ describe('agents', () => {
   });
 });
 
-describe('builtin_agents (My Kortix switch)', () => {
-  test('absent is valid: My Kortix stays on', () => {
+describe('builtin_agents (Xera switch)', () => {
+  test('absent is valid: Xera stays on', () => {
     expect(check(GOLDEN).errors).toEqual([]);
   });
 
-  test.each([['true'], ['false']])('my_kortix: %s is valid', (value) => {
-    const { errors, warnings } = check(swap('agents:', `builtin_agents:\n  my_kortix: ${value}\nagents:`));
-    expect(errors).toEqual([]);
-    expect(warnings).toEqual([]);
+  test.each([['xera'], ['my_kortix']])('%s: true and false are valid', (key) => {
+    for (const value of ['true', 'false']) {
+      const { errors, warnings } = check(swap('agents:', `builtin_agents:\n  ${key}: ${value}\nagents:`));
+      expect(errors).toEqual([]);
+      expect(warnings).toEqual([]);
+    }
   });
 
   test('an unknown built-in is an error that lists the known ones', () => {
     const { errors } = check(swap('agents:', 'builtin_agents:\n  helper: true\nagents:'));
     expect(errors.map((issue) => issue.path)).toEqual(['builtin_agents.helper']);
+    expect(errors[0]?.message).toContain('xera');
     expect(errors[0]?.message).toContain('my_kortix');
   });
 
   test('a non-boolean value and a non-map are errors', () => {
-    expect(errorPaths(swap('agents:', 'builtin_agents:\n  my_kortix: yes please\nagents:'))).toEqual(['builtin_agents.my_kortix']);
-    expect(errorPaths(swap('agents:', 'builtin_agents: [my_kortix]\nagents:'))).toEqual(['builtin_agents']);
+    expect(errorPaths(swap('agents:', 'builtin_agents:\n  xera: yes please\nagents:'))).toEqual(['builtin_agents.xera']);
+    expect(errorPaths(swap('agents:', 'builtin_agents: [xera]\nagents:'))).toEqual(['builtin_agents']);
   });
 
   test('a declared `mykortix` agent is an error, like the old slug `meta`', () => {
     const declared = swap('agents:', 'agents:\n  mykortix:\n    prompt: hi');
     expect(errorPaths(declared)).toEqual(['agents.mykortix']);
-    expect(check(declared).errors[0]?.message).toContain('reserved for My Kortix');
+    expect(check(declared).errors[0]?.message).toContain('reserved for Xera');
   });
 
-  test('a declared `meta` agent is an error whether My Kortix is on, off or unset', () => {
+  test('a declared `meta` agent is an error whether Xera is on, off or unset', () => {
     const declared = swap('agents:', 'agents:\n  meta:\n    prompt: hi');
     expect(errorPaths(declared)).toEqual(['agents.meta']);
-    expect(check(declared).errors[0]?.message).toContain('reserved for My Kortix');
-    expect(errorPaths(declared.replace('agents:', 'builtin_agents:\n  my_kortix: false\nagents:'))).toEqual(['agents.meta']);
-    expect(errorPaths(declared.replace('agents:', 'builtin_agents:\n  my_kortix: true\nagents:'))).toEqual(['agents.meta']);
+    expect(check(declared).errors[0]?.message).toContain('reserved for Xera');
+    expect(errorPaths(declared.replace('agents:', 'builtin_agents:\n  xera: false\nagents:'))).toEqual(['agents.meta']);
+    expect(errorPaths(declared.replace('agents:', 'builtin_agents:\n  xera: true\nagents:'))).toEqual(['agents.meta']);
   });
 
-  test('`default_agent: mykortix` is valid only when builtin_agents turns My Kortix on', () => {
+  test('`default_agent: mykortix` is valid only when builtin_agents turns Xera on', () => {
     const withDefault = (builtin: string) => `default_agent: mykortix\n${builtin}agents:\n  worker:\n    prompt: hi\n`;
-    expect(errorPaths(withDefault('builtin_agents:\n  my_kortix: true\n'))).toEqual([]);
+    expect(errorPaths(withDefault('builtin_agents:\n  xera: true\n'))).toEqual([]);
     expect(errorPaths(withDefault(''))).toEqual(['default_agent']);
-    expect(errorPaths(withDefault('builtin_agents:\n  my_kortix: false\n'))).toEqual(['default_agent']);
-    expect(check(withDefault('')).errors[0]?.message).toContain('builtin_agents.my_kortix: true');
+    expect(errorPaths(withDefault('builtin_agents:\n  xera: false\n'))).toEqual(['default_agent']);
+    // A file written before the rename still turns Xera on.
+    expect(errorPaths(withDefault('builtin_agents:\n  my_kortix: true\n'))).toEqual([]);
+    expect(check(withDefault('')).errors[0]?.message).toContain('builtin_agents.xera: true');
   });
 });
 

@@ -187,21 +187,27 @@ describe('My Kortix agent', () => {
 
   test('builtin_agents: in Dosco, Xera is on by default unless explicitly set to false', () => {
     expect(declaredBuiltinAgents({})).toEqual({});
-    expect(declaredBuiltinAgents({ builtin_agents: { my_kortix: false } })).toEqual({ my_kortix: false });
-    expect(declaredBuiltinAgents({ builtin_agents: { my_kortix: 'no' } })).toEqual({});
-    expect(declaredBuiltinAgents({ builtin_agents: ['my_kortix'] })).toEqual({});
-    expect(resolveBuiltinAgents({})).toEqual({ my_kortix: true });
-    expect(resolveBuiltinAgents({ my_kortix: false })).toEqual({ my_kortix: false });
-    expect(resolveBuiltinAgents({ my_kortix: true })).toEqual({ my_kortix: true });
+    expect(declaredBuiltinAgents({ builtin_agents: { xera: false } })).toEqual({ xera: false });
+    expect(declaredBuiltinAgents({ builtin_agents: { xera: 'no' } })).toEqual({});
+    expect(declaredBuiltinAgents({ builtin_agents: ['xera'] })).toEqual({});
+    // The pre-rename key still answers, and the canonical key wins when both appear.
+    expect(declaredBuiltinAgents({ builtin_agents: { my_kortix: false } })).toEqual({ xera: false });
+    expect(declaredBuiltinAgents({ builtin_agents: { my_kortix: true } })).toEqual({ xera: true });
+    expect(declaredBuiltinAgents({ builtin_agents: { xera: false, my_kortix: true } })).toEqual({ xera: false });
+    expect(declaredBuiltinAgents({ builtin_agents: { xera: 'no', my_kortix: false } })).toEqual({ xera: false });
+    expect(resolveBuiltinAgents({})).toEqual({ xera: true, my_kortix: true });
+    expect(resolveBuiltinAgents({ xera: false })).toEqual({ xera: false, my_kortix: false });
+    expect(resolveBuiltinAgents({ xera: true })).toEqual({ xera: true, my_kortix: true });
     const valid = { project: { name: 'p' }, default_agent: 'worker', agents: { worker: { mode: 'primary', tools: 'all' } } };
-    expect(projectBuiltinAgents(valid)).toEqual({ my_kortix: true });
-    expect(projectBuiltinAgents({ ...valid, builtin_agents: { my_kortix: true } })).toEqual({ my_kortix: true });
-    expect(projectBuiltinAgents({ ...valid, builtin_agents: { my_kortix: false } })).toEqual({ my_kortix: false });
-    expect(projectBuiltinAgents({ ...valid, builtin_agents: { my_kortix: 'yes' } })).toEqual({ my_kortix: true });
-    expect(projectBuiltinAgents(null)).toEqual({ my_kortix: true });
-    expect(projectBuiltinAgents({})).toEqual({ my_kortix: true });
-    expect(projectBuiltinAgents({ ...valid, sandbox: 42 })).toEqual({ my_kortix: true });
-    expect(projectBuiltinAgents({ ...valid, sandbox: 42, builtin_agents: { my_kortix: true } })).toEqual({ my_kortix: true });
+    expect(projectBuiltinAgents(valid)).toEqual({ xera: true, my_kortix: true });
+    expect(projectBuiltinAgents({ ...valid, builtin_agents: { xera: true } })).toEqual({ xera: true, my_kortix: true });
+    expect(projectBuiltinAgents({ ...valid, builtin_agents: { xera: false } })).toEqual({ xera: false, my_kortix: false });
+    expect(projectBuiltinAgents({ ...valid, builtin_agents: { my_kortix: false } })).toEqual({ xera: false, my_kortix: false });
+    expect(projectBuiltinAgents({ ...valid, builtin_agents: { xera: 'yes' } })).toEqual({ xera: true, my_kortix: true });
+    expect(projectBuiltinAgents(null)).toEqual({ xera: true, my_kortix: true });
+    expect(projectBuiltinAgents({})).toEqual({ xera: true, my_kortix: true });
+    expect(projectBuiltinAgents({ ...valid, sandbox: 42 })).toEqual({ xera: true, my_kortix: true });
+    expect(projectBuiltinAgents({ ...valid, sandbox: 42, builtin_agents: { xera: true } })).toEqual({ xera: true, my_kortix: true });
   });
 
   test('a project that runs My Kortix keeps its own default agent', () => {
@@ -212,13 +218,13 @@ describe('My Kortix agent', () => {
   });
 
   test('`meta` is a built-in only while My Kortix is on', () => {
-    expect(enabledBuiltinAgentKey('mykortix', { my_kortix: true })).toBe('my_kortix');
+    expect(enabledBuiltinAgentKey('mykortix', { my_kortix: true })).toBe('xera');
     expect(enabledBuiltinAgentKey('mykortix', { my_kortix: false })).toBeNull();
     expect(enabledBuiltinAgentKey('kortix', { my_kortix: true })).toBeNull();
-    expect(builtinAgentConfigView('my_kortix', 'kortix')).toMatchObject({
+    expect(builtinAgentConfigView('xera', 'kortix')).toMatchObject({
       agent: 'mykortix',
       schema_version: 3,
-      builtin: 'my_kortix',
+      builtin: 'xera',
       editable: false,
       block: null,
       default_agent: 'kortix',
@@ -228,10 +234,10 @@ describe('My Kortix agent', () => {
   test('a kortix.yaml that does not turn My Kortix on strips a meta session to no project action', () => {
     const governed = { specs: [], errors: [], defaultAgent: 'kortix' };
     expect(grantFromLoadedAgents('mykortix', governed)).toEqual(disabledMyKortixAgentGrant());
-    expect(grantFromLoadedAgents('mykortix', { ...governed, builtinAgents: { my_kortix: true } })).toEqual(
+    expect(grantFromLoadedAgents('mykortix', { ...governed, builtinAgents: { xera: true, my_kortix: true } })).toEqual(
       myKortixAgentGrant(),
     );
-    expect(grantFromLoadedAgents('mykortix', { ...governed, builtinAgents: { my_kortix: false } })).toEqual({
+    expect(grantFromLoadedAgents('mykortix', { ...governed, builtinAgents: { xera: false, my_kortix: false } })).toEqual({
       agent: 'mykortix',
       permissions: [],
       connectors: [],
@@ -253,7 +259,7 @@ describe('the slug before the rename (`meta`)', () => {
     expect(isMyKortixAgentName('mykortix')).toBe(true);
     expect(isMyKortixAgentName('worker')).toBe(false);
     expect(canonicalAgentName('meta')).toBe('mykortix');
-    expect(enabledBuiltinAgentKey('meta', { my_kortix: true })).toBe('my_kortix');
+    expect(enabledBuiltinAgentKey('meta', { my_kortix: true })).toBe('xera');
     expect(resolveMyKortixSandbox('meta')).toBe('mykortix');
     expect(myKortixAgentGrant().agent).toBe('mykortix');
   });

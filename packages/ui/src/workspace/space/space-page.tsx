@@ -152,7 +152,7 @@ function SpaceTabTrigger({ value, tab }: { value: string; tab: SpaceTab }) {
 function SpaceHeader({ projectId, space }: { projectId: string; space: ManifestSpace }) {
   const config = useProjectConfig(projectId);
   const sidebar = useOptionalSidebar();
-  // My Kortix runs only with `builtin_agents.my_kortix: true`: no Ask button otherwise.
+  // My Kortix runs only with `builtin_agents.xera: true`: no Ask button otherwise.
   const items = spaceHeader(space).filter(
     (item) => item !== 'ask_my_kortix' || config?.builtin_agents?.my_kortix === true,
   );

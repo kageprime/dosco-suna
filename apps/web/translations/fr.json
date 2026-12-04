@@ -165,6 +165,8 @@
     "promptedSessionKeys": "Un autre membre a écrit dans cette session, elle n’agit donc plus pour son propriétaire. Seules les clés partagées avec tout l’espace de travail fonctionnent ici.",
     "noPersonSessionKeys": "Cette session n’agit pour personne : elle a démarré avant l’arrivée des clés personnelles, ou sans surveillance. Seules les clés partagées avec tout l’espace de travail fonctionnent ici. Démarrez une nouvelle session pour utiliser vos propres clés.",
     "projectDefaultShort": "Valeur par défaut de l’espace de travail",
+    "providerAccount": "Compte",
+    "providerAccountError": "Le compte par défaut n’a pas pu être modifié",
     "rateLimitDescription": "La passerelle passe aux autres clés sélectionnées lorsqu’un fournisseur signale une limite de débit.",
     "opencodeDeviceDescription": "Copiez ce code. Ouvrez ensuite la page OpenCode et saisissez-le pour connecter votre espace de travail.",
     "opencodeStarting": "Connexion à OpenCode…",
@@ -25349,7 +25351,7 @@
       "project": {
         "title": "Paramètre de l’espace de travail",
         "label": "My Kortix",
-        "help": "My Kortix est activé dans cet espace de travail. Kortix maintient son prompt et ses outils. Pour le désactiver, supprimez <code>builtin_agents.my_kortix</code> de kortix.yaml ou définissez-le sur false."
+        "help": "My Kortix est activé dans cet espace de travail. Kortix maintient son prompt et ses outils. Pour le désactiver, supprimez <code>builtin_agents.xera</code> de kortix.yaml ou définissez-le sur false."
       }
     },
     "modelView": {

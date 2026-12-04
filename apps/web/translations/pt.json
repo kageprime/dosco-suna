@@ -165,6 +165,8 @@
     "promptedSessionKeys": "Outro membro escreveu nesta sessão, por isso já não age pelo seu proprietário. Aqui só funcionam chaves partilhadas com todo o espaço de trabalho.",
     "noPersonSessionKeys": "Esta sessão não age por nenhuma pessoa: começou antes de existirem chaves pessoais, ou sem supervisão. Aqui só funcionam chaves partilhadas com todo o espaço de trabalho. Inicie uma nova sessão para usar as suas próprias chaves.",
     "projectDefaultShort": "Padrão do espaço de trabalho",
+    "providerAccount": "Conta",
+    "providerAccountError": "Não foi possível alterar a conta padrão",
     "rateLimitDescription": "O gateway alterna entre as chaves selecionadas quando um fornecedor indica um limite de pedidos.",
     "opencodeDeviceDescription": "Copie este código. Depois abra a página do OpenCode e insira-o para conectar seu workspace.",
     "opencodeStarting": "Conectando ao OpenCode…",
@@ -25349,7 +25351,7 @@
       "project": {
         "title": "Configuração do espaço de trabalho",
         "label": "My Kortix",
-        "help": "O My Kortix está ativado neste espaço de trabalho. A Kortix mantém o prompt e as ferramentas dele. Para desativá-lo, remova <code>builtin_agents.my_kortix</code> do kortix.yaml ou defina-o como false."
+        "help": "O My Kortix está ativado neste espaço de trabalho. A Kortix mantém o prompt e as ferramentas dele. Para desativá-lo, remova <code>builtin_agents.xera</code> do kortix.yaml ou defina-o como false."
       }
     },
     "modelView": {

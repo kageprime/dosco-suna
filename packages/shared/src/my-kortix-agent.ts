@@ -48,12 +48,50 @@ export function canonicalAgentName<T extends string | null | undefined>(name: T)
  * The built-in agents a project can turn on or off in `kortix.yaml`
  * (`builtin_agents.<key>: true|false`, absent = off). Each key maps once to the
  * agent slug the platform injects. Add a built-in here, nowhere else.
+ *
+ * The key is `xera`, the display name. `my_kortix` is the key older files
+ * write; every read still accepts it ({@link BUILTIN_AGENT_KEY_ALIASES}) and
+ * nothing new writes it.
  */
 export const BUILTIN_AGENTS = {
-  my_kortix: { agent: MY_KORTIX_AGENT_NAME, displayName: MY_KORTIX_DISPLAY_NAME, sandbox: MY_KORTIX_SANDBOX_SLUG },
+  xera: { agent: MY_KORTIX_AGENT_NAME, displayName: MY_KORTIX_DISPLAY_NAME, sandbox: MY_KORTIX_SANDBOX_SLUG },
 } as const;
 export type BuiltinAgentKey = keyof typeof BUILTIN_AGENTS;
+/** Manifest keys an older file writes for a built-in; read, never written. */
+export const BUILTIN_AGENT_KEY_ALIASES = { my_kortix: 'xera' } as const;
 export const BUILTIN_AGENT_KEYS = Object.keys(BUILTIN_AGENTS) as BuiltinAgentKey[];
+const BUILTIN_AGENT_ALIASES: Readonly<Record<string, BuiltinAgentKey>> = BUILTIN_AGENT_KEY_ALIASES;
+/** Every key `builtin_agents` accepts: the canonical keys and their aliases. */
+export const ACCEPTED_BUILTIN_AGENT_KEYS: readonly string[] = [
+  ...BUILTIN_AGENT_KEYS,
+  ...Object.keys(BUILTIN_AGENT_ALIASES),
+];
+
+/** The canonical built-in key for a manifest key (`xera`, or an alias), or null. */
+export function canonicalBuiltinAgentKey(key: string): BuiltinAgentKey | null {
+  if ((BUILTIN_AGENT_KEYS as readonly string[]).includes(key)) return key as BuiltinAgentKey;
+  return BUILTIN_AGENT_ALIASES[key] ?? null;
+}
+
+/** The legacy keys still accepted for a canonical built-in key. */
+export function builtinAgentKeyAliases(key: BuiltinAgentKey): readonly string[] {
+  return Object.keys(BUILTIN_AGENT_ALIASES).filter((alias) => BUILTIN_AGENT_ALIASES[alias] === key);
+}
+
+/**
+ * The on/off value a raw `builtin_agents` map declares for a built-in. The
+ * canonical key wins; an alias answers only when the canonical key is absent or
+ * is not a boolean. `undefined` when the map declares neither.
+ */
+export function declaredBuiltinAgentValue(node: unknown, key: BuiltinAgentKey): boolean | undefined {
+  if (!node || typeof node !== 'object' || Array.isArray(node)) return undefined;
+  const raw = node as Record<string, unknown>;
+  if (typeof raw[key] === 'boolean') return raw[key];
+  for (const alias of builtinAgentKeyAliases(key)) {
+    if (typeof raw[alias] === 'boolean') return raw[alias];
+  }
+  return undefined;
+}
 
 /** The `builtin_agents` key of a built-in agent slug (legacy `meta` included), or `null` for a declared agent. */
 export function builtinAgentKeyOf(agentName: string | null | undefined): BuiltinAgentKey | null {

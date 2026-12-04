@@ -64,7 +64,7 @@ export type FeatureFlagKey =
   | 'llm_gateway'
   /** @deprecated Graduated — Review Center is on for every project. Removed in the next major. */
   | 'review_center'
-  /** @deprecated Graduated — My Kortix follows kortix.yaml `builtin_agents.my_kortix` alone. The API sends `true` for every project. Removed in the next major. */
+  /** @deprecated Graduated — My Kortix follows kortix.yaml `builtin_agents.xera` alone. The API sends `true` for every project. Removed in the next major. */
   | 'meta_agent'
   /** @deprecated Graduated — Apps is on for every project. Removed in the next major. */
   | 'apps'
@@ -367,9 +367,10 @@ export interface ProjectConfigSummary {
   /** @deprecated The API no longer sends it; read `default_agent`. Removed in the next major. */
   open_code_default_agent?: string | null;
   /** Which built-in agents the project runs (`builtin_agents` in kortix.yaml;
-   *  `true` = on, absent = off). `my_kortix` is My Kortix, the agent named `mykortix`.
-   *  Absent from an older API. */
-  builtin_agents?: { my_kortix: boolean };
+   *  `true` = on, absent = off). `xera` is Xera, the agent named `mykortix`.
+   *  `my_kortix` carries the same value under the older key while released
+   *  clients still read it. Absent from an older API. */
+  builtin_agents?: { xera?: boolean; my_kortix: boolean };
   /**
    * Where `agents` comes from. The API sends `declarative` (the agents
    * `kortix.yaml` declares) for every project; a response filtered by the

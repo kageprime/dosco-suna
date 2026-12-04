@@ -154,7 +154,7 @@ export { errorStatus, useRestoreWorkspace, useWorkspaceAccess, workspaceAccessQu
 export { prefetchWorkspaceShell, sandboxHealthQueryOptions } from './prefetch-workspace-shell';
 export { useSessionStatsTotals } from './use-session-stats';
 export { useWorkspaceSecrets, useProjectSecrets, workspaceSecretsKey, projectSecretsKey } from './use-project-secrets';
-export { useAccountSecretResources, useSessionProviderSecretPools, useSubscriptionUsage, useSubscriptionUsages, useSubscriptionConnections } from './use-provider-secrets';
+export { useAccountSecretResources, useSessionProviderSecretPools, useProviderAccountPins, useSubscriptionUsage, useSubscriptionUsages, useSubscriptionConnections } from './use-provider-secrets';
 export {
   useWorkspaceTriggers, useProjectTriggers,
   workspaceTriggersKey, projectTriggersKey,

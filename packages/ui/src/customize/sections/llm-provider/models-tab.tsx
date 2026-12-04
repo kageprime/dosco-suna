@@ -182,6 +182,7 @@ export function ModelsTab({
               <ModelsTabGroup
                 key={group.providerID}
                 group={group}
+                projectId={projectId}
                 access={access}
                 enablement={enablement}
                 defaults={defaults}

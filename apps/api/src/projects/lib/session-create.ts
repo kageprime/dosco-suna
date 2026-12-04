@@ -634,11 +634,11 @@ async function resolveSessionAgent(params: {
   );
   const projectDefaultAgent = normalizeString(loadedAgents.defaultAgent) ?? mirroredDefaultAgent;
   // Dot (slug `dot`, internal `mykortix`) runs by default unless kortix.yaml sets
-  // `builtin_agents.my_kortix: false`.
+  // `builtin_agents.xera: false`.
   // Off: a session that would run Dot is refused with 409
   // builtin_agent_disabled. Without the refusal it ran with Dot's grant,
   // prompt and sandbox anyway.
-  const metaAgentEnabled = loadedAgents.builtinAgents?.my_kortix === true;
+  const metaAgentEnabled = loadedAgents.builtinAgents?.xera === true;
   // Meta→meta recursion stop. Anyone — dashboard users included — may start
   // My Kortix. The one exception is a caller that IS a My Kortix session: its
   // omitted agent resolves to a project agent (the observed failure was meta

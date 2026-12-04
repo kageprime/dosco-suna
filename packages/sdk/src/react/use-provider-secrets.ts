@@ -3,6 +3,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   listAccountSecretResources, listSessionProviderSecretPools, refreshAccountSecretUsage, setSessionProviderSecretPool,
+  listProviderAccountPins, setProviderAccountPin,
   listSubscriptionConnections, refreshSubscriptionConnectionUsage, type SubscriptionConnection,
 } from '../core/rest/projects-client/account-secret-resources';
 
@@ -91,4 +92,32 @@ export function useSessionProviderSecretPools(projectId: string | null | undefin
     },
   });
   return { ...query, setPool };
+}
+
+/**
+ * The workspace default account per provider, set from Manage models →
+ * providers. A session with nothing picked for the provider leads with this
+ * account and falls back to the others.
+ */
+export function useProviderAccountPins(projectId: string | null | undefined) {
+  const queryClient = useQueryClient();
+  const queryKey = ['provider-account-pins', projectId] as const;
+  const query = useQuery({
+    queryKey,
+    queryFn: () => listProviderAccountPins(projectId!),
+    enabled: Boolean(projectId),
+  });
+  const setPin = useMutation({
+    mutationFn: ({ providerId, secretId }: { providerId: string; secretId: string | null }) => {
+      if (!projectId) throw new Error('A project is required to choose the workspace default account');
+      return setProviderAccountPin(projectId, providerId, secretId);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey });
+      // The session pool read carries the same routing, so a picker already
+      // open reads the new default on its next refetch.
+      await queryClient.invalidateQueries({ queryKey: ['session-provider-secret-pools', projectId] });
+    },
+  });
+  return { ...query, setPin };
 }

@@ -41,10 +41,10 @@ describe('agentDirectoryFromAgents', () => {
     expect(entries[0]?.status).toBe('off');
   });
 
-  test('My Kortix comes first only when the project runs it', () => {
-    const on = agentDirectoryFromAgents({ specs: [spec('marketing', { primary: true })], errors: [], builtinAgents: { my_kortix: true } as LoadedAgents['builtinAgents'] }, new Map());
+  test('Xera comes first only when the project runs it', () => {
+    const on = agentDirectoryFromAgents({ specs: [spec('marketing', { primary: true })], errors: [], builtinAgents: { xera: true, my_kortix: true } as LoadedAgents['builtinAgents'] }, new Map());
     expect(on.map((b) => [b.name, b.display_name, b.builtin])).toEqual([
-      ['mykortix', 'My Kortix', true],
+      ['mykortix', 'Xera', true],
       ['marketing', 'marketing', false],
     ]);
     const off = agentDirectoryFromAgents({ specs: [spec('marketing', { primary: true })], errors: [] }, new Map());
