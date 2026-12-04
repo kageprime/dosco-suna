@@ -940,8 +940,14 @@ WHERE NOT granted;
       directories.
 - [ ] Consider a code-level fix for abandoned connector sweeps
       (`AbortSignal` + acquire timeout) rather than the env throttle.
-- [ ] `KORTIX_VERSION` / `KORTIX_COMMIT` are not passed to the Heroku build, so
-      `/health` reports `dev` / `unknown`; wire build args if that matters.
+- [x] `KORTIX_VERSION` / `KORTIX_COMMIT` are now set on `dosco-api` (Fly `dosco-api`
+      §0, current production; previously `/health` reported `dev` / `unknown`).
+      Set per deploy: `flyctl secrets set KORTIX_VERSION=<X.Y.Z> KORTIX_COMMIT=<merge-sha>
+      -a dosco-api --access-token <token>`. `KORTIX_VERSION` = repo `VERSION`.
+      `KORTIX_COMMIT` is NOT auto-derived on Fly and is NOT re-applied on later
+      `flyctl deploy`; re-run `flyctl secrets set KORTIX_COMMIT=...` after each
+      merge. Verify `curl https://api.dosco.live/health` shows `version` + `commit`.
+      The legacy Heroku `dosco` app still does not pass these; see `live-deploy`.
 
 ---
 
