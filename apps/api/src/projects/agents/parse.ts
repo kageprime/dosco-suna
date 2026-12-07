@@ -4,7 +4,8 @@ import { logger } from '../../lib/logger';
 import { VALID_ACTIONS, toLegacyAction } from '../../iam/actions';
 import { isHumanOnlyAction } from '@kortix/shared/workspace-actions';
 import { DEFAULT_SANDBOX_SLUG, type EnvironmentNetwork, environmentBuildsImage } from '@kortix/shared/sandbox';
-import type { GitBackedProject, MirrorRefresh } from '../git';
+import type { MirrorRefresh } from '../git';
+import type { ConfigStoreProject } from '../config-source';
 import {
   GRANTABLE_KORTIX_PERMISSIONS as SCHEMA_GRANTABLE_KORTIX_PERMISSIONS,
   DEPRECATED_KORTIX_PERMISSION_ALIASES,
@@ -89,14 +90,17 @@ function manifestDeclaresAgent(manifest: ParsedManifest, agentName: string): boo
  * The not-declared verdict + message the agent-name gates share: the config
  * GET (404) and the agent model-pin PUT (409). Names the declared agents so a
  * caller can self-correct. `null` = the agent is declared; the caller
- * proceeds.
+ * proceeds. An agent `hidden` from the caller (outside their agent scope)
+ * answers as not declared and is not named.
  */
 export function agentNotDeclaredError(
   manifest: ParsedManifest,
   agentName: string,
+  /** The caller's agent scope: required, so no gate forgets it. `() => false` when nothing is hidden. */
+  hidden: (name: string) => boolean,
 ): { error: string; code: 'agent_not_found' } | null {
-  if (manifestDeclaresAgent(manifest, agentName)) return null;
-  const declared = extractAgents(manifest).specs.map((spec) => spec.name);
+  if (!hidden(agentName) && manifestDeclaresAgent(manifest, agentName)) return null;
+  const declared = extractAgents(manifest).specs.map((spec) => spec.name).filter((name) => !hidden(name));
   const listed = declared.length > 0 ? declared.join(', ') : 'none';
   return {
     error: `No agent "${agentName}" declared in ${manifest.path || MANIFEST_FILENAME}. Declared agents: ${listed}.`,
@@ -115,15 +119,40 @@ export function agentNotDeclaredError(
  * SAME synthesized shape `loadManifestForEdit` (lib/triggers.ts) uses on the
  * agent-config WRITE path, so a blank project's first session-create resolves
  * the same declared default the write path already promises.
+ *
+ * The manifest comes from the project's config store (`configSourceFor`): the
+ * config volume for a workspace served from it, git otherwise. Pass a project
+ * that carries `metadata` (a `ProjectRow`, or a git project with the row's
+ * `metadata`): the store then decides the `config_volume` flag with no query.
+ * `forceRefresh` reaches only the git store, `maxListPages` only the volume
+ * store (a compile of the head lists each folder in at most that many pages;
+ * past them the read fails). A config volume version without a
+ * manifest is never the blank manifest (`ConfigVolumeNoManifestError`): it reads
+ * as an unreadable manifest, so no agent is declared and every grant is deny-all,
+ * and `rethrowReadErrors` rethrows it.
  */
 export async function loadProjectAgents(
-  project: GitBackedProject,
-  opts?: { forceRefresh?: MirrorRefresh; rethrowReadErrors?: boolean },
+  project: ConfigStoreProject,
+  opts?: {
+    forceRefresh?: MirrorRefresh;
+    rethrowReadErrors?: boolean;
+    maxListPages?: number;
+    /**
+     * Keep the roster of a manifest read at a git commit and answer the next read of the same
+     * commit with it (the same object: a caller that passes this never changes it). Its
+     * validation (`runtimeManifest`) re-checks the whole merged manifest: ~47 ms of CPU per read
+     * on a 13-import workspace, and the session grant reconcile reads it on every connector call
+     * and every prompt (dev 2026-12-07).
+     */
+    memoByCommit?: boolean;
+  },
 ): Promise<LoadedAgents> {
-  const { readManifest, runtimeManifest, synthesizeBlankManifest } = await import('../triggers');
+  const { runtimeManifest, synthesizeBlankManifest } = await import('../triggers');
+  const { readAccessManifest } = await import('../lib/config-volume-head');
   let manifest: ParsedManifest | null;
   try {
-    manifest = await readManifest(project, opts);
+    // A config volume version without a manifest throws here: it fails closed below.
+    manifest = await readAccessManifest(project, opts);
   } catch (err) {
     // FAIL CLOSED for callers that asked to. Both failure modes reaching here —
     // an unreadable manifest (rethrown by readManifest) and an unparseable one
@@ -160,7 +189,38 @@ export async function loadProjectAgents(
       ...(syntaxError ? { manifestSyntaxError: (err as Error).message } : {}),
     };
   }
-  const applied = runtimeManifest(manifest ?? synthesizeBlankManifest({ manifestPath: project.manifestPath }));
+  const memoKey = opts?.memoByCommit && manifest && GIT_COMMIT.test(manifest.commit ?? '')
+    ? `${project.projectId}\u0000${manifest.path}\u0000${manifest.commit}\u0000${manifest.revision ?? ''}`
+    : null;
+  const remembered = memoKey ? rosterByCommit.get(memoKey) : undefined;
+  if (memoKey && remembered) {
+    rosterByCommit.delete(memoKey);
+    rosterByCommit.set(memoKey, remembered);
+    return remembered;
+  }
+  const loaded = rosterOf(manifest ?? synthesizeBlankManifest({ manifestPath: project.manifestPath }), manifest, runtimeManifest);
+  if (memoKey) {
+    rosterByCommit.set(memoKey, loaded);
+    for (const key of rosterByCommit.keys()) {
+      if (rosterByCommit.size <= ROSTER_MEMO_MAX) break;
+      rosterByCommit.delete(key);
+    }
+  }
+  return loaded;
+}
+
+const GIT_COMMIT = /^[0-9a-f]{40}$/;
+/** Rosters kept by `memoByCommit`, least recently used first. One per workspace in use is the steady state. */
+const ROSTER_MEMO_MAX = 256;
+// replica-local: a roster derived from a manifest read at one commit, which never changes.
+const rosterByCommit = new Map<string, LoadedAgents>();
+
+function rosterOf(
+  read: ParsedManifest,
+  manifest: ParsedManifest | null,
+  runtimeManifest: (typeof import('../triggers'))['runtimeManifest'],
+): LoadedAgents {
+  const applied = runtimeManifest(read);
   return {
     ...extractAgents(applied),
     issues: applied.issues,
@@ -253,8 +313,7 @@ function parseAgentEntry(name: string, block: unknown, filename: string, environ
       name,
       path: `${filename}#agents.${name}`,
       enabled,
-      ...(row.mode === 'subagent' ? { subagent: true as const } : {}),
-      ...(row.mode === 'primary' ? { primary: true as const } : {}),
+      ...(row.primary === true || row.mode === 'primary' ? { primary: true as const } : {}),
       connectors: toGrantSet(connectorsResolved),
       connectorsRequired,
       ...(policySets ? { policySets } : {}),

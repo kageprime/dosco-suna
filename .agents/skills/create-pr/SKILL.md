@@ -44,7 +44,7 @@ explain a non-visual video exception in one sentence.
 
 **English only**, every section. Keep the template headings unchanged.
 
-**The title and body become the commit message on `dev`, public forever.** Say what the
+**The title and body stay public forever; the title becomes the commit on `dev`.** Say what the
 code change does and keep the context behind it vague: no security detail before the fix
 is in prod, no infrastructure identifiers, private links, business numbers, incident
 narrative, or names of who approved or asked (`AGENTS.md` → "Commit messages and PR text
@@ -62,7 +62,7 @@ are public forever").
   communicate** rules in `AGENTS.md` apply.
 - Say what is **not** affected when a reviewer would plausibly worry: migrations, IAM,
   billing, old OpenCode transcripts, self-host, mobile, desktop, prod data.
-- Separate what you proved from what you believe. "Tested on Platinum" and "Daytona takes
+- Separate what you proved from what you believe. "Tested on web" and "desktop takes
   the same path, not tested" are two different claims.
 - Explain a design choice only when the reviewer would otherwise ask "why not the obvious
   way?". One or two sentences.

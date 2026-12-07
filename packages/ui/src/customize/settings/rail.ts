@@ -94,7 +94,7 @@ const STATIC_GROUPS: readonly RailGroupDefinition[] = [
       },
       {
         tab: 'chrome',
-        label: 'Dosco in Chrome',
+        label: 'Kortix in Chrome',
         description: 'Your sessions use Chrome with your logins. You see every step.',
         docsHref: '/docs/connect/chrome',
         // Monochrome like its neighbours; `ChromeRailIcon` takes only `className`.
@@ -117,7 +117,7 @@ const STATIC_GROUPS: readonly RailGroupDefinition[] = [
         tab: 'mcp',
         label: 'MCP',
         description:
-          'Use Dosco from Claude, Claude Code, Cursor, Codex, or any MCP client. You sign in once. Nothing to install.',
+          'Use Kortix from Claude, Claude Code, Cursor, Codex, or any MCP client. You sign in once. Nothing to install.',
         docsHref: '/docs/guide#other-ai-tools-mcp',
         icon: Mcp,
       },
@@ -133,7 +133,7 @@ const STATIC_GROUPS: readonly RailGroupDefinition[] = [
         // stated in `translations/en.json` under `settings.rail.items.` — the
         // palette serves the catalog, these tests search the literal, and the
         // two copies must move together.
-        description: 'Let Dosco agents work with the files, terminal, and applications on your computer.',
+        description: 'Let agents use files and applications on your computer.',
         icon: Laptop,
       },
     ],
@@ -168,8 +168,8 @@ export const RETIRED_RAIL_ITEMS: readonly RailItem[] = [
     // template's recipe and the record of each time Kortix built a
     // machine from it.
     description:
-      'The recipe for the machine a session runs on, and the record of every time Dosco prepared one.',
-    docsHref: '/docs/developers#sandbox-templates',
+      'The recipe for the machine a session runs on, and the record of every time Kortix prepared one.',
+    docsHref: '/docs/developers#environments',
     icon: Container,
   },
   {

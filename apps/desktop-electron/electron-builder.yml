@@ -5,9 +5,9 @@
 # Icons live in build/ (icon.icns / icon.ico / icon.png) and are auto-detected.
 # Code signing / notarization are env-driven (CSC_LINK / APPLE_* / WIN_CSC_*) so
 # unsigned local builds work for testing; CI injects the secrets.
-appId: live.dosco.desktop
-productName: Dosco
-copyright: © Dosco Tek
+appId: com.kortix.desktop
+productName: Kortix
+copyright: © Kortix
 
 # Publish target. We never auto-publish from electron-builder (CI uploads the
 # artifacts itself with --publish never), but a concrete provider is REQUIRED:
@@ -15,8 +15,8 @@ copyright: © Dosco Tek
 # crashes generating update metadata (computeChannelNames → channel of null).
 publish:
   provider: github
-  owner: kageprime
-  repo: dosco-suna
+  owner: kortix-ai
+  repo: suna
 
 directories:
   output: dist
@@ -40,11 +40,11 @@ extraResources:
   - from: ../../packages/agent-tunnel/package.json
     to: agent-tunnel/package.json
 
-# Registers the dosco:// deep-link scheme (auth callbacks) in the OS bundle.
+# Registers the kortix:// deep-link scheme (auth callbacks) in the OS bundle.
 protocols:
-  - name: Dosco
+  - name: Kortix
     schemes:
-      - dosco
+      - kortix
 
 mac:
   category: public.app-category.productivity
@@ -69,7 +69,7 @@ mac:
   # macOS ATS exceptions so HTTP localhost / *.localhost sandbox previews load
   # inside the in-app browser (same rationale as the Tauri Info.plist).
   # Computer Use: the agent runs this driver embedded, so the macOS grants
-  # belong to Dosco (scripts/fetch-cua-driver.js). It is already a universal
+  # belong to Kortix (scripts/fetch-cua-driver.js). It is already a universal
   # binary: x64ArchFiles lets the universal merge keep the one file.
   extraResources:
     - from: vendor/cua-driver/cua-driver
@@ -81,16 +81,20 @@ mac:
     # Dictation and voice calls: the composer's microphone. Without this
     # string macOS refuses getUserMedia for a hardened, signed app.
     NSMicrophoneUsageDescription: Kortix uses the microphone when you dictate a message or start a voice call.
-
+    # Files: your private sessions open paths on this computer. macOS asks for
+    # these folders once, when the "Your computer" dialog runs its setup.
+    NSDesktopFolderUsageDescription: Kortix opens files in your Desktop folder when your private sessions ask for them.
+    NSDocumentsFolderUsageDescription: Kortix opens files in your Documents folder when your private sessions ask for them.
+    NSDownloadsFolderUsageDescription: Kortix opens files in your Downloads folder when your private sessions ask for them.
     NSAppTransportSecurity:
       NSAllowsArbitraryLoads: true
       NSAllowsArbitraryLoadsInWebContent: true
       NSAllowsLocalNetworking: true
 
 # Per-arch dmg name so the /download route can pick the right one
-# (e.g. Dosco-0.9.82-arm64.dmg / Dosco-0.9.82-x64.dmg).
+# (e.g. Kortix-0.9.82-arm64.dmg / Kortix-0.9.82-x64.dmg).
 dmg:
-  title: Dosco ${version}
+  title: Kortix ${version}
   artifactName: ${productName}-${version}-${arch}.${ext}
   # Drag-to-install window, laid out like sindresorhus/create-dmg 8.1.0: a
   # 660x400 window, 160pt icons, app left, Applications right. The background
@@ -134,7 +138,7 @@ nsis:
 linux:
   # electron-builder 26 derives the binary name from package.json `name`
   # (@kortix/desktop-electron), which it rejects for AppImage. Name it here.
-  executableName: dosco
+  executableName: kortix
   icon: build/icon.png
   category: Utility
   target:

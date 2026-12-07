@@ -75,9 +75,9 @@ export const PRICING_PLANS: PricingPlan[] = [
       'Everything in Credits',
       'SAML SSO + SCIM directory sync',
       'Advanced RBAC + audit logs',
-      'Dedicated cloud deployment',
-      'BYOK, ChatGPT subscription and full model controls',
-      'SLA, DPA & dedicated support',
+      'Cloud, VPC, or on-prem',
+      'BYOK, ChatGPT subscription, and managed model controls',
+      'SLA & dedicated support',
     ],
   },
 ];

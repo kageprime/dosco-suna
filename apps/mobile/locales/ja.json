@@ -77,7 +77,7 @@
     "guest": {
       "label": "ゲスト",
       "title": "Browse Without\nan Account",
-      "description": "Try Dosco with limited features. No signup required!",
+      "description": "Try Kortix with limited features. No signup required!",
       "continue": "Continue as Guest",
       "signUp": "Sign Up Instead",
       "agreement": "By continuing, you agree to our",
@@ -94,7 +94,7 @@
     "logIn": "ログイン",
     "passwordsDontMatch": "パスワードが一致しません",
     "passwordTooShort": "パスワードは8文字以上必要です",
-    "welcomeTitle": "Doscoを雇って",
+    "welcomeTitle": "Kortixを雇って",
     "rotatingPhrases": {
       "presentations": "プレゼン",
       "writing": "文書作成",
@@ -150,12 +150,12 @@
     }
   },
   "onboarding": {
-    "welcome": "Doscoができることを見る",
+    "welcome": "Kortixができることを見る",
     "welcomeSubtitle": "行動するAIアシスタント",
     "skip": "スキップ",
     "next": "次へ",
     "getStarted": "始める",
-    "kortixComputer": "Dosco Computer",
+    "kortixComputer": "Kortix Computer",
     "ready": "準備完了",
     "examples": {
       "presentations": {
@@ -277,8 +277,8 @@
   },
   "chat": {
     "newChat": "新しいチャット",
-    "placeholder": "Doscoにタスクを...",
-    "inputPlaceholder": "Doscoに何でも聞いて...",
+    "placeholder": "Kortixにタスクを...",
+    "inputPlaceholder": "Kortixに何でも聞いて...",
     "recording": "録音中...",
     "cancelRecording": "録音キャンセル",
     "stopRecording": "録音停止",
@@ -291,7 +291,7 @@
     "rateThisResult": "この結果を評価",
     "feedbackHelpsImprove": "フィードバックは改善に役立ちます",
     "additionalFeedbackOptional": "追加のフィードバック（任意）",
-    "helpKortixImprove": "フィードバックでDoscoの改善にご協力ください",
+    "helpKortixImprove": "フィードバックでKortixの改善にご協力ください",
     "submit": "送信",
     "submitting": "送信中...",
     "suggestedFollowUps": "提案されたフォローアップ",
@@ -306,7 +306,7 @@
     "newWorker": "新しいWorker",
     "myWorkers": "マイWorkers",
     "searchAgents": "Worker検索",
-    "defaultAgent": "Xera",
+    "defaultAgent": "Kortix",
     "defaultDescription": "すべてのタスクに対応する汎用AI",
     "superWorker": "Super Worker",
     "coder": "Coder",
@@ -515,8 +515,8 @@
   "billing": {
     "loadingPaywall": "プランを読み込み中...",
     "checkoutUnavailable": "モバイル決済は利用できません",
-    "checkoutUnavailableMessage": "プランに登録するには、ウェブでdosco.liveにアクセスしてください。",
-    "goToWeb": "dosco.liveに移動",
+    "checkoutUnavailableMessage": "プランに登録するには、ウェブでkortix.comにアクセスしてください。",
+    "goToWeb": "kortix.comに移動",
     "billingStatus": "請求ステータス",
     "loading": "請求情報を読み込み中...",
     "error": "請求情報の読み込みに失敗しました",
@@ -544,8 +544,8 @@
     "choosePackageBoost": "パッケージを選んでクレジット残高を增やそう",
     "title": "請求",
     "cancelsOn": "終了日",
-    "manageOnWeb": "dosco.liveで管理",
-    "openWebFailed": "dosco.liveを開けませんでした。もう一度お試しください。"
+    "manageOnWeb": "kortix.comで管理",
+    "openWebFailed": "kortix.comを開けませんでした。もう一度お試しください。"
   },
   "theme": {
     "title": "外観",
@@ -567,12 +567,12 @@
   "beta": {
     "title": "ベータ機能",
     "webSupportTitle": "Web版で完全サポート",
-    "webSupportDescription": "dosco.liveで利用可能。モバイル版は近日公開予定—こちらではまだ開発中です。",
-    "visitKortix": "dosco.liveを訪問",
+    "webSupportDescription": "Kortix.comで利用可能。モバイル版は近日公開予定—こちらではまだ開発中です。",
+    "visitKortix": "Kortix.comを訪問",
     "advancedFeatures": "高度な機能",
     "mobileBeta": "モバイルベータ",
     "pleaseNote": "注意事項",
-    "mobileWarning": "モバイル版は開発中で問題が発生する可能性があります。最良の体験のため、dosco.liveをご利用ください。"
+    "mobileWarning": "モバイル版は開発中で問題が発生する可能性があります。最良の体験のため、Kortix.comをご利用ください。"
   },
   "accountDeletion": {
     "title": "アカウント削除",
@@ -627,7 +627,7 @@
     "mode": "モード"
   },
   "placeholders": {
-    "default": "Doscoにタスクを...",
+    "default": "Kortixにタスクを...",
     "search": "検索...",
     "searchConversations": "チャット検索",
     "searchAgents": "Worker検索",
@@ -1162,6 +1162,7 @@
   "account": {
     "title": "アカウント",
     "preferences": "環境設定",
+    "personalPreferences": "個人設定",
     "sounds": "サウンド",
     "richAnswers": "リッチな回答",
     "workspace": "ワークスペース",
@@ -1188,7 +1189,7 @@
     "enterpriseLabel": "{{plan}} · Enterprise"
   },
   "upgrade": {
-    "creditsPlan": "Dosco Credits",
+    "creditsPlan": "Kortix Credits",
     "pickAmount": "月額は Web で自由に選べます。メンバーは無制限で、1つのクレジットプールを共有します。",
     "includes": "含まれるもの",
     "notNow": "後で",
@@ -1243,8 +1244,8 @@
   },
   "updateRequired": {
     "title": "アップデートが必要です",
-    "body": "このバージョンのDoscoはサポートが終了しました。続けるにはアプリを更新してください。",
-    "bodyNoStore": "このバージョンのDoscoはサポートが終了しました。続けるにはApp StoreまたはGoogle Playからアプリを更新してください。",
+    "body": "このバージョンのKortixはサポートが終了しました。続けるにはアプリを更新してください。",
+    "bodyNoStore": "このバージョンのKortixはサポートが終了しました。続けるにはApp StoreまたはGoogle Playからアプリを更新してください。",
     "button": "アップデート"
   },
   "invites": {
@@ -1315,9 +1316,9 @@
     "create": "ワークスペースを作成",
     "newWorkspace": "新しいワークスペース",
     "createTitle": "ワークスペースを作成",
-    "createBody": "ワークスペースは、会社が Dosco で働く場所です。メンバー、エージェント、そして彼らが作るすべてがここにあります。",
+    "createBody": "ワークスペースは、会社が Kortix で働く場所です。メンバー、エージェント、そして彼らが作るすべてがここにあります。",
     "createOnWebTitle": "ウェブでワークスペースを作成",
-    "createOnWebLine": "ワークスペースは dosco.live で作成します。",
+    "createOnWebLine": "ワークスペースは kortix.com で作成します。",
     "invitedHint": "招待されましたか？メールの招待リンクを開くか、管理者に {{email}} を招待するよう依頼してください。",
     "yours": "あなたのワークスペース",
     "openNamed": "{{workspace}} を開く",
@@ -1349,7 +1350,9 @@
     "name": "ワークスペース名",
     "billing": "請求",
     "billingAndMembers": "請求とメンバー",
-    "onWeb": "dosco.live で",
+    "access": "ワークスペースへのアクセス",
+    "management": "管理",
+    "onWeb": "kortix.com で",
     "members": "メンバー",
     "git": "Git",
     "auditLog": "監査ログ",
@@ -1363,12 +1366,14 @@
     "startFailure": {
       "sessionTitle": "セッションが終了しました",
       "sessionBody": "続けるには、もう一度サインインしてください。",
-      "unreachableTitle": "Dosco に接続できません",
+      "unreachableTitle": "Kortix に接続できません",
       "unreachableBody": "接続を確認してから、もう一度お試しください。",
       "serverTitle": "ワークスペースを開けませんでした",
       "serverBody": "もう一度お試しいただくか、別のワークスペースを開いてください。",
       "signInAgain": "もう一度サインイン"
-    }
+    },
+    "restoreFailed": "このワークスペースを復元できませんでした",
+    "setUpFailed": "このワークスペースを設定できませんでした"
   },
   "artifacts": {
     "title": "アーティファクト",
@@ -1381,7 +1386,8 @@
     },
     "type": {
       "doc": "ドキュメント",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "ファイル"
     },
     "loadError": "アーティファクトを読み込めませんでした。",
     "retry": "再試行",
@@ -1420,6 +1426,60 @@
     "askAgent": "AI に聞く",
     "askAgentRemove": "{{title}} を外す",
     "askAgentLoadError": "「{{title}}」を添付できませんでした。タップして再試行するか、外してください。",
-    "askAgentLoading": "「{{title}}」はまだ添付中です。少し待ってからもう一度送信してください。"
+    "askAgentLoading": "「{{title}}」はまだ添付中です。少し待ってからもう一度送信してください。",
+    "download": "ダウンロード",
+    "fileNoPreview": "このデバイスで開くには、ファイルをダウンロードしてください。"
+  },
+  "library": {
+    "title": "ライブラリ",
+    "search": "ライブラリを検索",
+    "kindSection": "種類",
+    "showSection": "表示",
+    "kind": {
+      "all": "すべて",
+      "doc": "ドキュメント",
+      "slides": "スライド",
+      "sheet": "シート",
+      "page": "ページ",
+      "app": "アプリ"
+    },
+    "empty": "ライブラリはまだ空です",
+    "emptyFiltered": "一致する項目はありません",
+    "loadError": "ライブラリを読み込めませんでした。",
+    "openAppError": "このアプリを開けませんでした",
+    "clearFilter": "すべてを再表示します"
+  },
+  "versions": {
+    "title": "バージョン",
+    "heldTitle": "担当者の対応待ち",
+    "heldAutomerge": "このエージェントは設定の変更を自分で適用できません。",
+    "historyTitle": "すべてのバージョン",
+    "current": "現在",
+    "noMessage": "メッセージなし",
+    "showMore": "さらに表示",
+    "gitOnly": "このワークスペースは設定を git に保存しています。履歴はリポジトリのコミットです。",
+    "loadFailed": "バージョンを読み込めませんでした",
+    "detailFailed": "このバージョンを読み込めませんでした",
+    "filesChanged": "変更されたファイル",
+    "status": {
+      "added": "追加",
+      "removed": "削除",
+      "changed": "変更"
+    },
+    "restoreVersion": "バージョンを復元",
+    "revertVersion": "バージョンを元に戻す",
+    "restoreTitle": "このバージョンを復元しますか？",
+    "restoreDescription": "設定がこのバージョンに戻り、新しいバージョンとして保存されます。すべてのバージョンは一覧に残ります。",
+    "restoreConfirm": "復元",
+    "revertTitle": "このバージョンを元に戻しますか？",
+    "revertDescription": "その変更が現在の設定で取り消され、新しいバージョンとして保存されます。すべてのバージョンは一覧に残ります。",
+    "revertConfirm": "元に戻す",
+    "restoredToast": "バージョンを復元しました",
+    "revertedToast": "バージョンを元に戻しました",
+    "heldToast": "担当者の対応待ち",
+    "noopToast": "変更はありません",
+    "restoreFailed": "バージョンを復元できませんでした",
+    "revertFailed": "バージョンを元に戻せませんでした",
+    "openReviewHint": "Review を開きます"
   }
 }

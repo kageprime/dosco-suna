@@ -1036,6 +1036,7 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'shared_drives',
     'goals',
     'email_channel',
+    'phone_channel',
     'session_groups',
     'agent_teams',
     'voice_call',
@@ -1045,13 +1046,19 @@ test('FEATURE_FLAG_KEYS lists every flag key exactly once', () => {
     'program_agents',
     'evals',
     'desktop_tabs',
-    'calendar',
     'review_swipe',
     'platinum_cache',
     'sidebar_rail',
+    'kortix_bot',
+    'agent_rail',
     'config_volume',
     'change_request_automerge',
-    'agent_authenticator',
+    'change_request_lifecycle',
+    'agent_vault',
+    'agent_payments',
+    'platinum_browser',
+    'library',
+    'untrusted_sessions',
   ];
   expect([...FEATURE_FLAG_KEYS].sort()).toEqual(expected.sort());
   expect(new Set(FEATURE_FLAG_KEYS).size).toBe(FEATURE_FLAG_KEYS.length);
@@ -1106,6 +1113,17 @@ test('secrets_egress graduated: enforced exposure needs no flag, the key still t
   expect(FEATURE_FLAG_KEYS).not.toContain(graduated);
   const project = { experimental: {} } as Pick<KortixProject, 'experimental'>;
   const sent: boolean | undefined = project.experimental?.secrets_egress;
+  expect(sent).toBeUndefined();
+});
+
+test('desktop_toolbar graduated: the desktop title-bar toolbar needs no flag, the key still typechecks', () => {
+  // The desktop toolbar is on for every project since 2026-12-07. The API sends
+  // `experimental.desktop_toolbar: true` for older clients, but it no longer
+  // lists, resolves, or accepts the key.
+  const graduated: FeatureFlagKey = 'desktop_toolbar';
+  expect(FEATURE_FLAG_KEYS).not.toContain(graduated);
+  const project = { experimental: {} } as Pick<KortixProject, 'experimental'>;
+  const sent: boolean | undefined = project.experimental?.desktop_toolbar;
   expect(sent).toBeUndefined();
 });
 

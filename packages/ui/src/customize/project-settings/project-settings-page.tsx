@@ -19,6 +19,7 @@ import { Tabs, TabsList, TabsTrigger } from '../../primitives/tabs';
 import { SETTINGS_SIDEBAR_WIDTH_PX } from '../../internal/components/nav-rail';
 import { useReviewSessionSummary } from '../../internal/hooks/use-review-session-summary';
 
+import { ConfigVersionsView } from '../sections/view/config-versions-view';
 import { GitView } from '../sections/view/git-view';
 import { ReviewView } from '../sections/view/review-view';
 import {
@@ -316,6 +317,7 @@ function ProjectSettingsSectionPane({
   projectId: string;
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
+  const tVersions = useI18nTranslations('configVersions');
   switch (sectionKey) {
     case 'general':
       return <GeneralTab projectId={projectId} part="settings" />;
@@ -330,6 +332,13 @@ function ProjectSettingsSectionPane({
             className="pb-1"
           />
           <GitView projectId={projectId} />
+        </div>
+      );
+    case 'versions':
+      return (
+        <div className="mx-auto w-full max-w-2xl space-y-8">
+          <SettingsSectionHeader title={tVersions('title')} description={tVersions('description')} className="pb-1" />
+          <ConfigVersionsView projectId={projectId} />
         </div>
       );
     case 'sandbox':

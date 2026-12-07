@@ -1,6 +1,7 @@
 // Main exports
 export { createDb, connectRetry, instrumentSql, type Database, type DbHooks } from './client';
-export { requiresTls } from './tls';
+export { requiresTls, supabaseTls, verifiedSupabaseUrl } from './tls';
+export { SUPABASE_ROOT_CAS } from './supabase-ca';
 export * as schema from './schema';
 
 // Re-export frequently used schemas and types for convenience
@@ -85,6 +86,9 @@ export {
   projectTriggerExecutions,
   projectTriggerAdmissions,
   projectMonitorEvents,
+  workspaceEvents,
+  workspaceEventUsage,
+  workspaceEventKeys,
   projectMonitorBoxes,
   sessionLifecycleCommands,
   chatChannelBindings,
@@ -92,6 +96,9 @@ export {
   chatInstalls,
   chatPendingAuthMessages,
   chatThreads,
+  phoneCalls,
+  phoneMessages,
+  phoneUsageCharges,
   chatThreadParticipants,
   chatTurnStreams,
   voiceCallTurns,
@@ -107,6 +114,14 @@ export {
   projectSpaceLinks,
   projectSpaceMembers,
   projectSpaceActivity,
+  bots,
+  botMembers,
+  botRuns,
+  botInboxItems,
+  botChannels,
+  botHandles,
+  botPairingCodes,
+  botHandleThrottle,
   projectSpaceWatchers,
   projectSpaceEvents,
   projectGoals,
@@ -184,6 +199,11 @@ export {
   platinumVolumeDeletions,
   // The config volume of a workspace (Config Volume Plan)
   configVolumes,
+  configCompiled,
+  configVersionPaths,
+  configGitExports,
+  // The files of a held config change, one row per path (P4.4)
+  configHeldFiles,
   driveMountRevocations,
   driveConflicts,
   driveIndexEntries,
@@ -201,6 +221,7 @@ export {
   // Cross-session messages and agent-team tasks (@kortix/api-contract/multi-agent)
   sessionPeerMessages,
   sessionTasks,
+  sessionTimings,
   // Artifacts: published HTML pages (flag artifacts)
   artifactFolders,
   artifacts,
@@ -227,6 +248,11 @@ export {
   sandboxComputeSessions,
   apps,
   appAccessGrants,
+  appDomains,
+  appDomainEdgeBudgets,
+  appDomainEdgeReleases,
+  edgeCertificateNames,
+  previewPortOpens,
   appLinks,
   appConvexInstances,
   projectSigningKeys,
@@ -335,6 +361,9 @@ export {
   projectSessionConnectorBindingSourceEnum,
   connectors,
   connectorConnections,
+  // Kortix Web Accounts (apps/api/src/connectors/kortix-agent/browser)
+  browserAccounts,
+  browserAccountRuns,
   projectSessionConnectorBindings,
   connectionCredentials,
   connectionOAuthApplications,

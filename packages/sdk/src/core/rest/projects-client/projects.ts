@@ -1,4 +1,6 @@
-// Projects — project CRUD, detail, feature flags, onboarding.
+import type { WorkspaceRegionId } from './workspace-region';
+import type { WorkspaceGitSource } from './git-hosting';
+// Projects â€” project CRUD, detail, feature flags, onboarding.
 
 import type { CatalogModel } from '@kortix/llm-catalog';
 import { readProvisionStream } from './provision-stream';
@@ -33,7 +35,7 @@ import {
  * flag. And `teams`: every
  * project can connect Microsoft Teams. And `config_releases`: every session
  * runs its base branch's config release. And `apps`: Apps is generally
- * available — every project can create and deploy Apps. And `llm_gateway`:
+ * available â€” every project can create and deploy Apps. And `llm_gateway`:
  * the LLM gateway is the only model path for every project. And `pi_harness`:
  * every new session runs pi. And `genui`: generative UI is on for every
  * project, and every session lists the kortix-genui system skill.
@@ -50,83 +52,86 @@ import {
  * `KortixProject.experimental`. Removed in the next major.
  */
 export type FeatureFlagKey =
-  /** @deprecated Graduated — computers need no flag (the platform's `TUNNEL_ENABLED` is the only gate). Removed in the next major. */
+  /** @deprecated Graduated â€” computers need no flag (the platform's `TUNNEL_ENABLED` is the only gate). Removed in the next major. */
   | 'agent_tunnel'
-  /** @deprecated Withdrawn — the marketplace was removed (2026-11-20). The API no longer lists, resolves, or accepts it. Removed in the next major. */
+  /** @deprecated Withdrawn â€” the marketplace was removed (2026-11-20). The API no longer lists, resolves, or accepts it. Removed in the next major. */
   | 'marketplace'
-  /** @deprecated Graduated — integrations.sh is part of the one Kortix catalog. Removed in the next major. */
+  /** @deprecated Graduated â€” integrations.sh is part of the one Kortix catalog. Removed in the next major. */
   | 'connectors_api_discover'
-  /** @deprecated Graduated — every project can connect an email inbox. Removed in the next major. */
+  /** @deprecated Graduated â€” every project can connect an email inbox. Removed in the next major. */
   | 'agentmail_email'
-  /** @deprecated Graduated — every project can connect Microsoft Teams. Removed in the next major. */
+  /** @deprecated Graduated â€” every project can connect Microsoft Teams. Removed in the next major. */
   | 'teams'
-  /** @deprecated Graduated — the LLM gateway is the only model path for every project. Removed in the next major. */
+  /** @deprecated Graduated â€” the LLM gateway is the only model path for every project. Removed in the next major. */
   | 'llm_gateway'
-  /** @deprecated Graduated — Review Center is on for every project. Removed in the next major. */
+  /** @deprecated Graduated â€” Review Center is on for every project. Removed in the next major. */
   | 'review_center'
-  /** @deprecated Graduated — My Kortix follows kortix.yaml `builtin_agents.xera` alone. The API sends `true` for every project. Removed in the next major. */
+  /** @deprecated Graduated â€” My Kortix follows kortix.yaml `builtin_agents.xera` alone. The API sends `true` for every project. Removed in the next major. */
   | 'meta_agent'
-  /** @deprecated Graduated — Apps is on for every project. Removed in the next major. */
+  /** @deprecated Graduated â€” Apps is on for every project. Removed in the next major. */
   | 'apps'
-  /** @deprecated Withdrawn — the monitor box was removed; an App with a schedule or a `type: app` trigger replaces it. The API no longer lists, resolves, or accepts it. Removed in the next major. */
+  /** @deprecated Withdrawn â€” the monitor box was removed; an App with a schedule or a `type: app` trigger replaces it. The API no longer lists, resolves, or accepts it. Removed in the next major. */
   | 'monitors'
   | 'reminders'
-  /** @deprecated Withdrawn — warm sessions were removed; a session boots on its own. The API sends `false` for every project. Removed in the next major. */
+  /** @deprecated Withdrawn â€” warm sessions were removed; a session boots on its own. The API sends `false` for every project. Removed in the next major. */
   | 'warm_sessions'
-  /** @deprecated Graduated 2026-11-23 — Network-Enforced Secrets: every project can set a secret's exposure to enforced (the sandbox holds a handle; Kortix substitutes the value only on approved hosts). The API sends `true` for every project, so `useFeatureFlag(id, 'secrets_egress')` reports `enabled: true`. Kept permanently. */
+  /** @deprecated Graduated 2026-11-23 â€” Network-Enforced Secrets: every project can set a secret's exposure to enforced (the sandbox holds a handle; Kortix substitutes the value only on approved hosts). The API sends `true` for every project, so `useFeatureFlag(id, 'secrets_egress')` reports `enabled: true`. Kept permanently. */
   | 'secrets_egress'
-  /** @deprecated Withdrawn — the pi worker split left the product; pi runs in the session sandbox. The API no longer lists, resolves, or accepts it. Removed in the next major. */
+  /** @deprecated Withdrawn â€” the pi worker split left the product; pi runs in the session sandbox. The API no longer lists, resolves, or accepts it. Removed in the next major. */
   | 'pi_worker'
-  /** @deprecated Graduated 2026-11-12 — named provider keys, sharing, per-session key selection and named ChatGPT/Claude sign-ins are on for every project. The API sends `true` for every project, so `useFeatureFlag(id, 'pooled_provider_secrets')` reports `enabled: true`. Removed in the next major. */
+  /** @deprecated Graduated 2026-11-12 â€” named provider keys, sharing, per-session key selection and named ChatGPT/Claude sign-ins are on for every project. The API sends `true` for every project, so `useFeatureFlag(id, 'pooled_provider_secrets')` reports `enabled: true`. Removed in the next major. */
   | 'pooled_provider_secrets'
-  /** @deprecated Graduated — every new session runs pi; OpenCode is sunset. The API sends `true` for every project. Removed in the next major. */
+  /** @deprecated Graduated â€” every new session runs pi; OpenCode is sunset. The API sends `true` for every project. Removed in the next major. */
   | 'pi_harness'
-  /** @deprecated Graduated — generative UI is on for every project. The API sends `true` for every project. Removed in the next major. */
+  /** @deprecated Graduated â€” generative UI is on for every project. The API sends `true` for every project. Removed in the next major. */
   | 'genui'
-  /** @deprecated Graduated — every session runs its base branch's config release. Removed in the next major. */
+  /** @deprecated Graduated â€” every session runs its base branch's config release. Removed in the next major. */
   | 'config_releases'
-  /** @deprecated Graduated — every governed agent authorizes as itself; there is no switch. Removed in the next major. */
+  /** @deprecated Graduated â€” every governed agent authorizes as itself; there is no switch. Removed in the next major. */
   | 'agent_principal'
+  /** "US sandboxes": the workspace's sandboxes and Files run in the United States. The same choice as `getWorkspaceRegion` / `setWorkspaceRegion`. */
   | 'us_region'
   | 'event_triggers'
-  /** @deprecated Graduated 2026-11-06 — notifications (the inbox, push, session watch, alerts, per-kind notification settings) are on for every project. The API sends `true` for every project, so `useFeatureFlag(id, 'notification_center')` reports `enabled: true`. Removed in the next major. */
+  /** @deprecated Graduated 2026-11-06 â€” notifications (the inbox, push, session watch, alerts, per-kind notification settings) are on for every project. The API sends `true` for every project, so `useFeatureFlag(id, 'notification_center')` reports `enabled: true`. Removed in the next major. */
   | 'notification_center'
-  /** @deprecated Graduated 2026-11-02 — every project has a Drive. The API sends `true` wherever the platform stores a Drive (Platinum). Removed in the next major. */
+  /** @deprecated Graduated 2026-11-02 â€” every project has a Drive. The API sends `true` wherever the platform stores a Drive (Platinum). Removed in the next major. */
   | 'volumes'
-  /** @deprecated Withdrawn — stateless sessions left the product. The API no longer lists, resolves, or accepts it. Removed in the next major. */
+  /** @deprecated Withdrawn â€” stateless sessions left the product. The API no longer lists, resolves, or accepts it. Removed in the next major. */
   | 'stateless_sessions'
-  /** @deprecated Graduated 2026-11-02 with `volumes` — every project has a Drive. The API sends `true` wherever the platform stores a Drive (Platinum), so `useFeatureFlag(id, 'drives')` reads Drive availability. Removed in the next major. */
+  /** @deprecated Graduated 2026-11-02 with `volumes` â€” every project has a Drive. The API sends `true` wherever the platform stores a Drive (Platinum), so `useFeatureFlag(id, 'drives')` reads Drive availability. Removed in the next major. */
   | 'drives'
   /** @deprecated Withdrawn with `stateless_sessions`. The API no longer lists or resolves it. Removed in the next major. */
   | 'ephemeral_sandboxes'
   /** Not a flag since P8.2 (2026-10-22): the session log is every session's saved history, and the API sends `true` for every project. Absent from {@link FEATURE_FLAG_KEYS}. */
   | 'session_log'
-  /** @deprecated Graduated 2026-11-05 — every box restores the conversation from the session log when its own copy is missing or behind. The API sends `true` for every project. Removed in the next major. */
+  /** @deprecated Graduated 2026-11-05 â€” every box restores the conversation from the session log when its own copy is missing or behind. The API sends `true` for every project. Removed in the next major. */
   | 'session_log_restore'
-  /** @deprecated Graduated — the Kortix connectors catalog is the only connectors path. Removed in the next major. */
+  /** @deprecated Graduated â€” the Kortix connectors catalog is the only connectors path. Removed in the next major. */
   | 'connectors_v2'
   /** Channels: Slack-style channels and a 1:1 chat with each of the workspace's agents, in one chat sidebar (Agents and Channels). Every channel message starts a thread. Experimental, off by default. */
   | 'channels'
   /** Chat: the channels and DMs. Merged into `channels` (2026-11): the API resolves it equal to `channels` and no longer lists it in the catalog. */
   | 'chat'
-  /** @deprecated Withdrawn — merged into `chat` (2026-11). The API sends it equal to `chat` and writes `chat` for it; it is not in the catalog. Read `chat`. Removed in the next major. */
+  /** @deprecated Withdrawn â€” merged into `chat` (2026-11). The API sends it equal to `chat` and writes `chat` for it; it is not in the catalog. Read `chat`. Removed in the next major. */
   | 'project_channels'
-  /** @deprecated Withdrawn — Rooms were removed (2026-11). The API no longer lists, resolves, or accepts it. Removed in the next major. */
+  /** @deprecated Withdrawn â€” Rooms were removed (2026-11). The API no longer lists, resolves, or accepts it. Removed in the next major. */
   | 'agent_rooms'
   /** Shared Drives: an admin makes a Drive and adds agents to it. Off by default: people have only My files. */
   | 'shared_drives'
   | 'goals'
-  /** @deprecated Graduated 2026-11-23 — stateless sandboxes: every new Platinum session keeps /workspace on its own volume, and a box stopped for an hour is replaced on the next open. The API sends whether new sessions get a volume (Platinum, and the deployment did not set `KORTIX_WORKSPACE_VOLUMES=off`), so `useFeatureFlag(id, 'workspace_volume')` reads that. */
+  /** @deprecated Graduated 2026-11-23 â€” stateless sandboxes: every new Platinum session keeps /workspace on its own volume, and a box stopped for an hour is replaced on the next open. The API sends whether new sessions get a volume (Platinum, and the deployment did not set `KORTIX_WORKSPACE_VOLUMES=off`), so `useFeatureFlag(id, 'workspace_volume')` reads that. */
   | 'workspace_volume'
-  /** @deprecated Graduated 2026-11-06 — every project has Artifacts wherever the platform stores Files (Platinum). The API sends `true` there, so `useFeatureFlag(id, 'artifacts')` reads Artifacts availability. Removed in the next major. */
+  /** @deprecated Graduated 2026-11-06 â€” every project has Artifacts wherever the platform stores Files (Platinum). The API sends `true` there, so `useFeatureFlag(id, 'artifacts')` reads Artifacts availability. Removed in the next major. */
   | 'artifacts'
-  /** @deprecated Withdrawn 2026-11-06 — artifact comments, live presence, co-editing and the activity feed were removed. The API sends `false`. Removed in the next major. */
+  /** @deprecated Withdrawn 2026-11-06 â€” artifact comments, live presence, co-editing and the activity feed were removed. The API sends `false`. Removed in the next major. */
   | 'artifact_comments'
   /** The email channel: a Resend inbox that starts and continues sessions. Experimental, off by default. */
   | 'email_channel'
+  /** The phone channel: a phone number whose texts and calls start and continue sessions, and from which the agent texts and calls. Experimental, off by default. */
+  | 'phone_channel'
   /** Session groups: named folders of the project's sessions that every member shares. Experimental, off by default. */
   | 'session_groups'
-  /** @deprecated Graduated 2026-11-24 — Kortix in Chrome: every project's sessions can drive their owner's own Chrome through the extension, wherever the platform offers it. The API sends whether it serves Kortix in Chrome (`KORTIX_CHROME_ENABLED`; off on a self-hosted server), so `useFeatureFlag(id, 'chrome')` reads that. */
+  /** @deprecated Graduated 2026-11-24 â€” Kortix in Chrome: every project's sessions can drive their owner's own Chrome through the extension, wherever the platform offers it. The API sends whether it serves Kortix in Chrome (`KORTIX_CHROME_ENABLED`; off on a self-hosted server), so `useFeatureFlag(id, 'chrome')` reads that. */
   | 'chrome'
   /** Agent teams: a lead session with named teammates and a shared task list. Experimental, off by default. */
   | 'agent_teams'
@@ -146,25 +151,43 @@ export type FeatureFlagKey =
   | 'desktop_tabs'
   /** Review cards: the Review page's Needs you opens as a swipe deck, one item at a time (right approves, left sends it back with feedback). Client-only, off by default. */
   | 'review_swipe'
-  /** Calendar: a shared calendar of dated items with the people on them and comments, plus the project's scheduled triggers (`kortix calendar`). Experimental, off by default. */
+  /** @deprecated Withdrawn â€” the calendar was removed (2026-12-04). The API no longer lists, resolves, or accepts it. Removed in the next major. */
   | 'calendar'
   /** Workspace cache: a new session's /workspace starts from the project's saved cache on Platinum (checkout, node_modules, pnpm store). Experimental, off by default. */
   | 'platinum_cache'
   /** Sidebar rail: a fixed icon rail (Home, Search, More) beside the sidebar panel on desktop. Client-only, off by default. */
   | 'sidebar_rail'
-  /** Config volume: the workspace's config (kortix.yaml, agents/, skills/) lives on one versioned Platinum volume instead of git. Operator-only, off by default; no feature code reads it yet. */
+  | 'kortix_bot'
+  /** Agent rail: the rail lists the project and its primary agents; each opens its own sidebar (sessions, Customize). Client-only, off by default. */
+  | 'agent_rail'
+  /** Config volume: the workspace's config (kortix.yaml, agents/, skills/) lives on one versioned Platinum volume instead of git. Operator-only, off by default. On: the API imports the config into the volume, serves files and history from it once it holds a version (`source: 'config_volume'`), and new sessions read their config from it. */
   | 'config_volume'
-  /** Change-request auto-merge: an agent that holds `project.config.automerge` has its change merged by itself. Operator-only, off by default; no feature code reads it yet. */
+  /** Change-request auto-merge: an agent that holds `project.config.automerge` has its change merged by itself. Operator-only, off by default. On: a request an agent session opens from its own branch merges at create and after each push through the Git proxy, or stays open with `auto_merge.reason`. */
   | 'change_request_automerge'
   /** Agent Authenticator: the Dosco Agent Authenticator connector (two-factor keys and codes for agents). Off by default. */
   | 'agent_authenticator'
-  /** @deprecated Withdrawn — agents messaging people left the product. The API no longer lists, resolves, or accepts it. Removed in the next major. */
+  /** Change-request rules for agent sessions. Operator-only, off by default. On: a request an agent session opens with an invalid kortix.yaml (`422 MANIFEST_INVALID`) or a conflict with its base (`409 MERGE_CONFLICT`) is refused at create; opening again while its request is open updates that request (`200`, `updated: true`); and its request closes after 7 days without activity. */
+  | 'change_request_lifecycle'
+  /** Kortix Vault: a per-agent password manager (logins, passwords, 2FA keys, recovery codes, notes). Off by default. */
+  | 'agent_vault'
+  /** Kortix Agentic Payments: payment cards for agents with limits and a ledger. Work in progress, off by default. */
+  | 'agent_payments'
+  /** Platinum browser: agents browse in a Platinum browser a person can watch and take over, through the Browser connector. Work in progress, off by default. */
+  | 'platinum_browser'
+  /** Library: Apps and artifacts in one page at /apps, with a tab per kind and shared folders. Client-only, off by default. */
+  | 'library'
+  /** @deprecated Graduated 2026-12-07 â€” the desktop app's title bar holds the sidebar toggle with Back and Forward for every project. The API sends `true` for every project, so `useFeatureFlag(id, 'desktop_toolbar')` reports `enabled: true`. Removed in the next major. */
+  | 'desktop_toolbar'
+  /** Untrusted sessions: a session that read a message from someone outside the workspace (an email, a Telegram or Discord message) asks a person before every write and cannot reach secrets, keys, members or billing. Off by default. */
+  | 'untrusted_sessions'
+  /** @deprecated Withdrawn â€” agents messaging people left the product. The API no longer lists, resolves, or accepts it. Removed in the next major. */
   | 'human_messaging';
 
-/** The keys of {@link FeatureFlagKey} that are no flag: the API never sends them, or (`llm_gateway`, `session_log`, `session_log_restore`, `pi_harness`, `genui`, `meta_agent`, `notification_center`, `pooled_provider_secrets`, `secrets_egress`) sends a constant `true`, or (`volumes`, `drives`, `artifacts`) sends whether the platform stores a Drive, or (`workspace_volume`) sends whether new sessions get a /workspace volume, or (`chrome`) sends whether the platform serves Kortix in Chrome, or (`artifact_comments`) sends a constant `false`. */
+/** The keys of {@link FeatureFlagKey} that are no flag: the API never sends them, or (`llm_gateway`, `session_log`, `session_log_restore`, `pi_harness`, `genui`, `meta_agent`, `notification_center`, `pooled_provider_secrets`, `secrets_egress`, `desktop_toolbar`) sends a constant `true`, or (`volumes`, `drives`, `artifacts`) sends whether the platform stores a Drive, or (`workspace_volume`) sends whether new sessions get a /workspace volume, or (`chrome`) sends whether the platform serves Kortix in Chrome, or (`artifact_comments`) sends a constant `false`. */
 type GraduatedFeatureFlagKey =
   | 'agent_tunnel'
   | 'marketplace'
+  | 'calendar'
   | 'teams'
   | 'review_center'
   | 'agent_principal'
@@ -192,6 +215,7 @@ type GraduatedFeatureFlagKey =
   | 'notification_center'
   | 'pooled_provider_secrets'
   | 'secrets_egress'
+  | 'desktop_toolbar'
   | 'artifacts'
   | 'artifact_comments'
   | 'workspace_volume'
@@ -213,6 +237,7 @@ export const FEATURE_FLAG_KEYS: readonly FeatureFlagKey[] = [
   'shared_drives',
   'goals',
   'email_channel',
+  'phone_channel',
   'session_groups',
   'agent_teams',
   'voice_call',
@@ -222,13 +247,19 @@ export const FEATURE_FLAG_KEYS: readonly FeatureFlagKey[] = [
   'program_agents',
   'evals',
   'desktop_tabs',
-  'calendar',
   'review_swipe',
   'platinum_cache',
   'sidebar_rail',
+  'kortix_bot',
+  'agent_rail',
   'config_volume',
   'change_request_automerge',
-  'agent_authenticator',
+  'change_request_lifecycle',
+  'agent_vault',
+  'agent_payments',
+  'platinum_browser',
+  'library',
+  'untrusted_sessions',
 ] as const;
 
 /**
@@ -257,8 +288,9 @@ export interface FeatureFlagView {
    */
   default_enabled?: boolean;
   /**
-   * True for an internal-only flag (`config_volume` and `change_request_automerge` today). The
-   * catalog lists one only while it is on, so agents and people can see it.
+   * True for an internal-only flag (`config_volume`, `change_request_automerge`
+   * and `change_request_lifecycle` today). The catalog lists one only while it
+   * is on, so agents and people can see it.
    * Only a Kortix platform operator can change it: `PATCH /features` answers
    * `403` with `feature_operator_only`. Absent on servers older than this field.
    */
@@ -316,33 +348,33 @@ export interface KortixProject {
   project_role?: ProjectRole | null;
   effective_project_role?: ProjectRole | null;
   /** Effective on/off for each feature flag for THIS project. The field name is
-   *  a stable wire detail — the system is called "Feature flags". Deprecated
-   *  graduated keys (`review_center`, `agent_tunnel`, …) are absent from the
+   *  a stable wire detail â€” the system is called "Feature flags". Deprecated
+   *  graduated keys (`review_center`, `agent_tunnel`, â€¦) are absent from the
    *  wire, so they are optional here. */
   experimental?: Record<ServedFeatureFlagKey, boolean> &
     Partial<Record<GraduatedFeatureFlagKey, boolean>>;
-  /** Full feature-flag catalog (drives Customize → Feature flags).
+  /** Full feature-flag catalog (drives Customize â†’ Feature flags).
    *  Self-describing so the UI never hard-codes the list. */
   experimental_features?: FeatureFlagView[];
   /** @deprecated The API no longer sends it. Removed in the next major. */
   warm_pool?: { enabled: boolean; size: number };
   /** @deprecated The API no longer sends it. Removed in the next major. */
   warm_pool_available?: boolean;
-  /** Per-project sandbox-provider pin (Customize → Settings). null = follow the
+  /** Per-project sandbox-provider pin (Customize â†’ Settings). null = follow the
    *  platform default/distribution. */
   default_sandbox_provider?: SandboxProviderName | null;
   /** Per-project default reasoning effort (a models.dev effort label such as
    *  `low`/`high`/`xhigh`), or null for automatic. Delivery injects it as the
    *  prompt's `variant` whenever the prompt carries none. */
   default_reasoning_effort?: string | null;
-  /** Enabled sandbox providers the picker offers (ALLOWED ∩ has-API-key). */
+  /** Enabled sandbox providers the picker offers (ALLOWED âˆ© has-API-key). */
   available_sandbox_providers?: SandboxProviderName[];
   /** Per-project emoji shown on the project card. Server-validated: exactly one
    *  emoji grapheme, or null. Stored in `metadata.icon`; surfaced top-level so
    *  clients never cast the metadata bag. */
   icon?: string | null;
   /** A named glyph + colour, the alternative to `icon`. At most one of the two
-   *  is ever set — the API deletes the other whenever either is written.
+   *  is ever set â€” the API deletes the other whenever either is written.
    *  Stored in `metadata.icon_glyph`; surfaced top-level so callers do not read
    *  raw metadata. Server-validated against a fixed catalogue, or null. */
   icon_glyph?: ProjectGlyph | null;
@@ -386,8 +418,14 @@ export interface ProjectConfigSummary {
      *  null when the manifest sets none. Pass it to `agentDisplayName`. */
     title?: string | null;
     description: string | null;
+    /** `kortix.yaml` `agents.<name>.primary`: the agent is shown up front, in
+     *  the sidebar and the composer's agent list. Absent from an older API:
+     *  read `isPrimaryAgent`, which also reads the old `mode: primary`. */
+    primary?: boolean | null;
+    /** @deprecated Replaced by `primary`. The server sends `'primary'` for a
+     *  primary agent so older clients keep working. */
     mode: string | null;
-    /** Internal automation remains registered but is not offered by agent pickers. */
+    /** @deprecated Ignored: `hidden` no longer keeps an agent from any picker. */
     hidden?: boolean;
     /** The agent's `model:` frontmatter (`provider/model`); absent on older
      *  servers, null when it follows the project default. */
@@ -399,7 +437,7 @@ export interface ProjectConfigSummary {
      *  in the union until the next major. */
     source?: 'opencode' | 'kortix.yaml' | 'kortix.toml';
     enabled?: boolean;
-    /** True for a platform-owned agent (SUNA — the coordinator) that the API
+    /** True for a platform-owned agent (SUNA â€” the coordinator) that the API
      *  injects, not one declared in `kortix.yaml`. Its configuration is fixed:
      *  hosts render it read-only and never open the agent editor for it.
      *  Absent/false = an ordinary editable project agent. */
@@ -416,7 +454,7 @@ export interface ProjectConfigSummary {
       env: string[] | 'all';
       connectors: string[] | 'all';
       /** Kortix permissions (`project.*` actions). Absent on servers released
-       *  before 2026-09-22 — fall back to `kortix_cli`. */
+       *  before 2026-09-22 â€” fall back to `kortix_cli`. */
       kortix_permissions?: string[] | 'all';
       /** @deprecated Renamed to `kortix_permissions` (same value). Removed in the next major. */
       kortix_cli: string[] | 'all';
@@ -480,7 +518,7 @@ export type WorkspaceDetail = ProjectDetail;
 
 /**
  * A single model as served by the project LLM catalog endpoint. Mirrors the
- * API's `GatewayModel` (apps/api/src/llm-gateway/models/catalog-models.ts) —
+ * API's `GatewayModel` (apps/api/src/llm-gateway/models/catalog-models.ts) â€”
  * keep the two in sync. Declaring the full shape here is what lets the web's
  * `flattenModels` read `provider` (and the models.dev passthrough fields)
  * without an `as any` cast: this interface is the only place between the API
@@ -499,7 +537,7 @@ export interface GatewayCatalogModel {
    * The REAL upstream provider serving this model ('anthropic', 'openai',
    * 'amazon-bedrock', ...). Every gateway model is registered under the one
    * synthetic `kortix` runtime provider, so this is the ONLY reliable way to
-   * group/label a model by who actually serves it — Bedrock ids are
+   * group/label a model by who actually serves it â€” Bedrock ids are
    * dot-namespaced (`us.anthropic.claude-opus-4-8`), so the legacy
    * split-on-slash heuristic cannot recover it.
    */
@@ -516,7 +554,7 @@ export interface GatewayCatalogModel {
   open_weights?: boolean;
   last_updated?: string;
   /**
-   * Whether the project OFFERS this model — server-owned per-project
+   * Whether the project OFFERS this model â€” server-owned per-project
    * enablement, resolved by the API. Display-only: pickers hide a disabled
    * model, but the gateway still serves it if a caller names it outright.
    * Served by `/model-picker`; absent on the raw `/llm-catalog` (sandbox
@@ -597,7 +635,7 @@ export interface ProjectLlmCatalogResponse {
    * The project's stored EXCEPTIONS to the default model set
    * (`wireModelId -> enabled`). Served by `/model-picker` so a client toggling
    * one model can PUT the merged map back. Read `GatewayCatalogModel.enabled`
-   * for the RESOLVED answer — this is only the delta.
+   * for the RESOLVED answer â€” this is only the delta.
    */
   modelOverrides?: Record<string, boolean>;
   /**
@@ -608,7 +646,7 @@ export interface ProjectLlmCatalogResponse {
   usingDefaults?: boolean;
   /**
    * The wire model `auto` resolves to for this project. It can never be turned
-   * off (the PUT refuses it with 409 — disabling it would break every default
+   * off (the PUT refuses it with 409 â€” disabling it would break every default
    * request), so surfaces with a per-model switch must render this one locked.
    */
   defaultModel?: string;
@@ -627,11 +665,11 @@ export interface ProjectInput {
   /**
    * The project's emoji icon. Nullable because `PATCH /projects/:id` reads
    * THREE states off this member and only the request body can tell them
-   * apart — see {@link updateProject}:
+   * apart â€” see {@link updateProject}:
    *
-   * - omit the key   → the stored icon is left alone
-   * - `null`         → the stored icon is removed
-   * - `'🚀'`         → the stored icon is replaced
+   * - omit the key   â†’ the stored icon is left alone
+   * - `null`         â†’ the stored icon is removed
+   * - `'ðŸš€'`         â†’ the stored icon is replaced
    *
    * An invalid value is dropped server-side; it never fails the update, and it
    * never removes the existing icon.
@@ -641,9 +679,9 @@ export interface ProjectInput {
    * The project's glyph icon. Nullable because `PATCH /projects/:id` reads
    * present-and-null differently from absent:
    *
-   * - omit the key → the stored glyph is left alone
-   * - `null`       → the stored glyph is removed
-   * - an object    → the stored glyph is replaced, and the emoji `icon` cleared
+   * - omit the key â†’ the stored glyph is left alone
+   * - `null`       â†’ the stored glyph is removed
+   * - an object    â†’ the stored glyph is replaced, and the emoji `icon` cleared
    *
    * A malformed value is ignored and never removes the existing glyph.
    */
@@ -658,7 +696,7 @@ export interface CreateProjectRepoInput {
   account_id?: string;
   /**
    * The GitHub REPOSITORY name. Charset-validated server-side against
-   * `/^[a-zA-Z0-9._-]+$/` — no spaces. A workspace name typed by a person
+   * `/^[a-zA-Z0-9._-]+$/` â€” no spaces. A workspace name typed by a person
    * usually has to be slugified before it can go here; `project_name` below is
    * where the typed name belongs.
    */
@@ -688,8 +726,29 @@ export type CreateWorkspaceRepoInput = CreateProjectRepoInput;
 
 /** @deprecated Use `ProvisionWorkspaceInput`. Kept permanently. */
 export interface ProvisionProjectInput {
+  /** Choose an owned Git repository instead of Kortix managed Git. */
+  git?: WorkspaceGitSource;
   account_id?: string;
   name: string;
+  /**
+   * `'eu'`: a NEW workspace starts inside the EU data boundary. The API turns
+   * the account's switch on before the workspace has any Files or sandbox, so
+   * they are created in the EU (`GET /accounts/:id/data-boundary` reads
+   * `boundary: 'eu'` at once). Honored by `createWorkspace` and by a
+   * provision with `new_workspace`; ignored when the call names an existing
+   * account. Absent or null: off. Any other value answers `400
+   * invalid_data_boundary`.
+   */
+  data_boundary?: 'eu' | null;
+  /**
+   * Where the new workspace's Files and sessions run: `'eu'` or `'us'`
+   * (`listWorkspaceRegions()` lists what the deployment offers). Absent or
+   * null: the deployment default. A region not offered answers `400
+   * invalid_region`; `'us'` with `data_boundary: 'eu'` answers `403
+   * data_boundary`. Changes later only until the workspace has Files or
+   * sessions (`setWorkspaceRegion`).
+   */
+  region?: WorkspaceRegionId | null;
   /** Seed the managed repo with the Kortix starter so sessions can boot. */
   seed_starter?: boolean;
   /** Default branch for the newly-created managed repo. Omit to accept the
@@ -708,14 +767,14 @@ export interface ProvisionProjectInput {
   icon_glyph?: ProjectGlyph;
   /**
    * Caller-supplied dedupe token. Provision mints a brand-new managed repo on
-   * every call, so a retry after a lost response — a reload, a second tab, an
-   * aborted request — otherwise creates a real duplicate project with its own
+   * every call, so a retry after a lost response â€” a reload, a second tab, an
+   * aborted request â€” otherwise creates a real duplicate project with its own
    * repo. Send the SAME key for every attempt at one logical create and the
    * server returns the project the first attempt made (201, same
    * `project_id`) instead of creating another.
    *
    * Scope is the account: the same key under a different account creates
-   * normally. The key identifies the ATTEMPT, not the payload — it is not a
+   * normally. The key identifies the ATTEMPT, not the payload â€” it is not a
    * request fingerprint, so reusing one with a different `name` or
    * `starter_template` returns the FIRST project and ignores the new values.
    * Mint a fresh key per distinct create; creating a second project with the
@@ -725,7 +784,7 @@ export interface ProvisionProjectInput {
    * with this key is still running (or lost a write race) and its project is
    * not safe to hand back yet. Keep the SAME key when you retry.
    *
-   * Format: 1–200 characters of `A–Z a–z 0–9 . _ : -`. A UUID per create
+   * Format: 1â€“200 characters of `Aâ€“Z aâ€“z 0â€“9 . _ : -`. A UUID per create
    * attempt is the intended shape. Omit it and the route behaves exactly as
    * before.
    */
@@ -766,7 +825,7 @@ export async function getProject(projectId: string, options?: ApiClientOptions) 
 }
 
 /**
- * Invite a GitHub user as a collaborator on a MANAGED repo — lets the project
+ * Invite a GitHub user as a collaborator on a MANAGED repo â€” lets the project
  * creator pull "their" Kortix-managed repo into their own GitHub account.
  */
 export async function inviteRepoCollaborator(
@@ -792,9 +851,9 @@ export interface ManifestValidationResult {
 }
 
 /**
- * Validate a `kortix.yaml` manifest's raw text server-side — the same
+ * Validate a `kortix.yaml` manifest's raw text server-side â€” the same
  * schema the CLI (`kortix ship` pre-flight / `kortix validate`) and the CR-merge
- * gate exercise. Always resolves (never throws on an invalid manifest) — the
+ * gate exercise. Always resolves (never throws on an invalid manifest) â€” the
  * verdict is in the body.
  */
 export async function validateWorkspaceManifest(
@@ -827,7 +886,7 @@ export type WorkspaceGitToken = ProjectGitToken;
 /**
  * Mint a fresh scoped git push token for a *managed* project (so the CLI can
  * `kortix ship` without persisting credentials in git config). Throws (409)
- * for BYO projects — they push with the user's own git remote auth.
+ * for BYO projects â€” they push with the user's own git remote auth.
  */
 export async function getWorkspaceGitToken(projectId: string): Promise<ProjectGitToken> {
   return unwrap(
@@ -900,7 +959,7 @@ export async function getWorkspaceModelPicker(projectId: string, options?: ApiCl
 export const getProjectModelPicker = getWorkspaceModelPicker;
 
 /**
- * One MODEL row from the live catalog — the route serves the full
+ * One MODEL row from the live catalog â€” the route serves the full
  * `@kortix/llm-catalog` `CatalogModel` shape verbatim
  * (runtimeModelCatalog.snapshot()), so the wire type IS that shared type:
  * a hand-rolled twin here is exactly the drift the catalog package exists to
@@ -944,7 +1003,7 @@ export interface ProjectLlmCatalogProvidersResponse {
 export type WorkspaceLlmCatalogProvidersResponse = ProjectLlmCatalogProvidersResponse;
 
 /**
- * The PROVIDER-level rows of the live runtime catalog — id/name/env/doc per
+ * The PROVIDER-level rows of the live runtime catalog â€” id/name/env/doc per
  * provider, the shape the connect modal (apps/web/src/lib/llm-providers.ts)
  * needs. See the route's doc comment (apps/api/src/projects/routes/models.ts,
  * `/llm-catalog/providers`).
@@ -971,7 +1030,7 @@ export async function createProject(input: ProjectInput) {
 /**
  * `showErrors: false`: `/new` renders this failure inline, with its own wording
  * and its own retry. The global handler toasting it as well produced two
- * different explanations of one failure — prod showed GitHub's raw 403 plus
+ * different explanations of one failure â€” prod showed GitHub's raw 403 plus
  * "Our team has been notified" over an inline message that said something else.
  */
 export async function createWorkspaceRepo(input: CreateProjectRepoInput) {
@@ -984,7 +1043,7 @@ export async function createWorkspaceRepo(input: CreateProjectRepoInput) {
 export const createProjectRepo = createWorkspaceRepo;
 
 /**
- * Create a project backed by a managed Kortix git repo — the
+ * Create a project backed by a managed Kortix git repo â€” the
  * default. No GitHub account or repo-name uniqueness needed; the starter is
  * seeded server-side so the project boots immediately.
  */
@@ -1013,10 +1072,10 @@ export const provisionProject = provisionWorkspace;
 /**
  * The phases `POST /projects/provision-stream` reports, in the order it
  * reports them. Mirrors `PROVISION_PHASES` in
- * `apps/api/src/projects/provision-core.ts` — a separate package, so a
+ * `apps/api/src/projects/provision-core.ts` â€” a separate package, so a
  * separate declaration, but the two must stay byte-identical. A drift here
  * (a renamed or reordered phase on one side only) means the UI silently
- * stops advancing on whichever phase name no longer matches, with no error —
+ * stops advancing on whichever phase name no longer matches, with no error â€”
  * see the exhaustiveness test in `projects.test.ts` that pins this union
  * against the literal phase list.
  */
@@ -1026,12 +1085,12 @@ export type ProvisionPhase = 'validating' | 'creating_repository' | 'registering
  * Stable error code `provisionProjectStream` (below) puts on the error it
  * throws when the stream closes WITHOUT a terminal `done`/`error` frame
  * (`/provision-stream`'s contract is "always a terminal frame", so this
- * shape means the connection died mid-provision — a proxy idle timeout, a
+ * shape means the connection died mid-provision â€” a proxy idle timeout, a
  * dropped socket).
  *
  * The close is an UNKNOWN result, deliberately NOT classed as a transport
  * failure: the request demonstrably reached the server (the 200 headers
- * arrived) and may still commit or roll back — only the response was lost.
+ * arrived) and may still commit or roll back â€” only the response was lost.
  * The host recovers it by replaying the SAME `idempotency_key` over the
  * plain `POST /projects/provision` (the key exists for exactly that), which
  * answers `409 provision_in_flight` until the first attempt commits, then
@@ -1044,7 +1103,7 @@ export const PROVISION_STREAM_UNTERMINATED_CODE = 'provision_stream_unterminated
  * One frame of `POST /projects/provision-stream`'s SSE body.
  *
  * The `error` frame's `status` mirrors the HTTP status the equivalent
- * `/provision` response would have carried for the same failure — the route
+ * `/provision` response would have carried for the same failure â€” the route
  * (`apps/api/src/projects/routes/projects.ts`) writes `result.status` from the
  * shared `runProvision` core alongside `error`/`code`, exactly the fields
  * `provisionProjectStream` (below) copies onto the error it throws. Without
@@ -1061,13 +1120,13 @@ export type ProvisionStreamEvent =
  * Create a managed-repo project, reporting which phase the server is in as
  * it happens.
  *
- * Same create as {@link provisionWorkspace} — the server runs ONE shared
+ * Same create as {@link provisionWorkspace} â€” the server runs ONE shared
  * implementation (`runProvision` in `apps/api/src/projects/provision-core.ts`)
  * behind both `/projects/provision` and `/projects/provision-stream`. Use
  * this when a UI needs to show progress; use `provisionProject` for a plain
  * request/response.
  *
- * The stream always ends in a terminal `done` or `error` frame — the server
+ * The stream always ends in a terminal `done` or `error` frame â€” the server
  * guarantees it (see the route's `finally`/catch in
  * `apps/api/src/projects/routes/projects.ts`). A stream that closes with NEITHER is
  * treated as a failure here too, never as an implicit success: resolving
@@ -1076,10 +1135,10 @@ export type ProvisionStreamEvent =
  *
  * A pre-stream authorization denial (e.g. "Owner or admin role required")
  * arrives as a plain non-2xx JSON response, never as a `200` that then opens
- * an SSE body containing an `error` frame — this function rejects with that
+ * an SSE body containing an `error` frame â€” this function rejects with that
  * response's message the same way it rejects an in-stream `error` event.
  * Both rejections are a real `ApiError` carrying `.status`/`.code`, not a
- * bare `Error` — see the `ProvisionStreamEvent` doc comment above for why
+ * bare `Error` â€” see the `ProvisionStreamEvent` doc comment above for why
  * that match to `ApiError`'s shape matters.
  *
  * ## Streaming target matrix
@@ -1094,11 +1153,11 @@ export type ProvisionStreamEvent =
  * | Cloudflare Workers                | yes |
  * | **React Native / Expo**          | **NO** |
  *
- * **React Native is NOT supported.** RN's `fetch` has no `response.body` —
+ * **React Native is NOT supported.** RN's `fetch` has no `response.body` â€”
  * there is no way to read a stream incrementally on that runtime, full stop.
  * (This function decodes with plain `TextDecoder.decode()`, not
  * `TextDecoderStream`, so Hermes's missing `TextDecoderStream` is not what
- * blocks it here — the absent `response.body` alone is sufficient.) Callers
+ * blocks it here â€” the absent `response.body` alone is sufficient.) Callers
  * on RN must use `provisionProject` instead (single request/response, no
  * progress reporting).
  */
@@ -1118,7 +1177,7 @@ export async function provisionWorkspaceStream(
       error?: string;
       code?: string;
     } | null;
-    // A REAL `ApiError`, not a bare `Error` — see the `ProvisionStreamEvent`
+    // A REAL `ApiError`, not a bare `Error` â€” see the `ProvisionStreamEvent`
     // doc comment above. `apps/web`'s `messageFor`/`isRetryableError` read
     // `.status`/`.code` off whatever `provisionProject`/`provisionProjectStream`
     // throw; without this they saw `undefined` for both on this transport.
@@ -1150,7 +1209,7 @@ export interface ProjectQuota {
 export type WorkspaceQuota = ProjectQuota;
 
 /**
- * Whether an account may create its project — `GET /v1/projects/quota`, from
+ * Whether an account may create its project â€” `GET /v1/projects/quota`, from
  * the create gate's own rule, so a create form can keep its submit disabled
  * up front. To make another workspace use `createWorkspace`. Omit `accountId`
  * to resolve the same default account the create itself targets.
@@ -1176,9 +1235,9 @@ export interface ManagedGitStatus {
  * Whether the managed-git "Create project" path (provisionProject/POST
  * /projects/provision) is usable on this server. Lets the create-project UI
  * pre-check and disable/annotate that option instead of letting the user hit
- * a 503 — self-host deployments with no MANAGED_GIT_* configured are the
+ * a 503 â€” self-host deployments with no MANAGED_GIT_* configured are the
  * primary case (the BYO-repo import path stays available regardless).
- * `showErrors: false` — a failure here is a soft "assume unavailable", not
+ * `showErrors: false` â€” a failure here is a soft "assume unavailable", not
  * something that should ever surface as a toast of its own.
  */
 export async function getManagedGitStatus(): Promise<ManagedGitStatus> {
@@ -1195,7 +1254,7 @@ export async function getManagedGitStatus(): Promise<ManagedGitStatus> {
 
 /**
  * Patch a project's editable fields. Only the members present in `input` are
- * touched — this is a real PATCH, not a replace.
+ * touched â€” this is a real PATCH, not a replace.
  *
  * `icon` is the one member where present-and-null differs from absent: pass
  * `null` to REMOVE the project's emoji, omit the key to leave it as it is.
@@ -1208,7 +1267,7 @@ export async function updateProject(projectId: string, input: Partial<ProjectInp
 }
 
 /**
- * Toggle a feature flag for a project (Customize → Feature flags). Pass
+ * Toggle a feature flag for a project (Customize â†’ Feature flags). Pass
  * `enabled: null` to clear the override and fall back to the operator default.
  *
  * Hits the CANONICAL `PATCH /projects/:id/features` route.
@@ -1248,8 +1307,8 @@ export async function updateExperimentalFeature(
 
 /**
  * The durable provider-migration transition the API returns on the PATCH prepare
- * branch (a switch to a different, non-default enabled provider — e.g.
- * Daytona→Platinum) and that {@link getWorkspaceSandboxProviderTransition} polls.
+ * branch (a switch to a different, non-default enabled provider) and that
+ * {@link getWorkspaceSandboxProviderTransition} polls.
  * Distinguished from a plain project by `kind:'preparation'`. The switch does NOT
  * flip the active provider synchronously; the target image is built + verified
  * first, then activated, and the client polls until a terminal `status`.
@@ -1258,7 +1317,7 @@ export interface PreparationView {
   kind: 'preparation';
   transition_id: string | null;
   project_id: string;
-  /** ProviderTransitionStatus | 'noop' | 'cleared' — see the transition core. */
+  /** ProviderTransitionStatus | 'noop' | 'cleared' â€” see the transition core. */
   status: string;
   source_provider: string | null;
   target_provider: string | null;
@@ -1279,9 +1338,9 @@ export interface PreparationView {
 
 /**
  * The result of {@link updateWorkspaceSandboxProvider}: EITHER the updated project
- * (a safe/immediate switch — null clear, the platform default, or the
+ * (a safe/immediate switch â€” null clear, the platform default, or the
  * already-active provider) tagged `kind:'project'`, OR a {@link PreparationView}
- * (the prepare branch) tagged `kind:'preparation'`. Both arrive under HTTP 200 —
+ * (the prepare branch) tagged `kind:'preparation'`. Both arrive under HTTP 200 â€”
  * branch on `kind`, never shape-sniff. A `kind:'preparation'` result must NOT be
  * written into the project cache; poll
  * {@link getWorkspaceSandboxProviderTransition} until it settles.
@@ -1295,7 +1354,7 @@ export type UpdateProjectSandboxProviderResult =
 /** The workspace name of {@link UpdateProjectSandboxProviderResult}: the same type. */
 export type UpdateWorkspaceSandboxProviderResult = UpdateProjectSandboxProviderResult;
 
-/** Set or clear the per-project sandbox-provider pin (Customize → Settings).
+/** Set or clear the per-project sandbox-provider pin (Customize â†’ Settings).
  *  Pass `null` to clear (follow the platform default/distribution). The value must
  *  be one of the project's `available_sandbox_providers`.
  *
@@ -1317,7 +1376,7 @@ export async function updateWorkspaceSandboxProvider(
 /** @deprecated Use `updateWorkspaceSandboxProvider`. Kept permanently. */
 export const updateProjectSandboxProvider = updateWorkspaceSandboxProvider;
 
-/** Set or clear the per-project default reasoning effort (Settings → General).
+/** Set or clear the per-project default reasoning effort (Settings â†’ General).
  *  Pass `null` to clear (automatic). The value must be an effort label the
  *  model catalog publishes; the server validates it. Returns the updated
  *  project with `default_reasoning_effort` re-validated on read. */
@@ -1334,7 +1393,7 @@ export async function setDefaultReasoningEffort(
 
 /** PUBLIC provider-migration transition view served by the poll endpoint. Carries
  *  only status / providers / generation / timestamps / a user-safe error class +
- *  label — never internal build/lease detail. */
+ *  label â€” never internal build/lease detail. */
 export interface SandboxProviderTransitionView {
   transition_id: string | null;
   project_id: string;
@@ -1359,7 +1418,7 @@ export interface SandboxProviderTransitionState {
 /** Poll the durable per-project sandbox-provider migration. After
  *  {@link updateWorkspaceSandboxProvider} returns a `kind:'preparation'` result,
  *  poll this until `latest` reaches a terminal status (activated / failed /
- *  superseded / cancelled) — or `latest` is null (no live transition). */
+ *  superseded / cancelled) â€” or `latest` is null (no live transition). */
 export async function getWorkspaceSandboxProviderTransition(
   projectId: string,
   options?: ApiClientOptions,
@@ -1411,7 +1470,7 @@ export type OnboardingUseCase =
  *  onboards and books a demo is never offered two different scales. */
 export type OnboardingCompanySize = '1-10' | '11-50' | '51-200' | '201-1000' | '1000+';
 
-/** Every field optional — onboarding saves each answer as it is given, so a
+/** Every field optional â€” onboarding saves each answer as it is given, so a
  *  partial profile is the normal case, not an error case. */
 export interface OnboardingProfile {
   use_case?: OnboardingUseCase;
@@ -1440,15 +1499,21 @@ export async function setWorkspaceOnboardingProfile(projectId: string, profile: 
 export const setProjectOnboardingProfile = setWorkspaceOnboardingProfile;
 
 export async function archiveWorkspace(projectId: string) {
-  return unwrap(await backendApi.delete<{ ok: boolean }>(`/workspaces/${projectId}`));
+  return unwrap(await backendApi.delete<{
+    ok: boolean;
+    deleted?: boolean;
+    archived?: boolean;
+    repo_deleted?: boolean;
+    deletion_scheduled_for?: string | null;
+  }>(`/workspaces/${projectId}`));
 }
 
 /** @deprecated Use `archiveWorkspace`. Kept permanently. */
 export const archiveProject = archiveWorkspace;
 
 /**
- * Move the project — and everything it owns (sessions, drives, git
- * connection, project-bound tokens, member grants) — to another account.
+ * Move the project â€” and everything it owns (sessions, drives, git
+ * connection, project-bound tokens, member grants) â€” to another account.
  *
  * The caller needs the destructive tier on the project (`project.delete`)
  * AND the right to create projects in the TARGET account; the API refuses a
@@ -1469,9 +1534,9 @@ export async function transferWorkspace(projectId: string, accountId: string) {
 /** @deprecated Use `transferWorkspace`. Kept permanently. */
 export const transferProject = transferWorkspace;
 
-// ── Server-side explicit-token variants ──────────────────────────────────────
+// â”€â”€ Server-side explicit-token variants â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Next.js server actions / route handlers (post-signup first-project
-// bootstrap) run per-request with an already-resolved Supabase access token —
+// bootstrap) run per-request with an already-resolved Supabase access token â€”
 // they must not rely on the SDK's process-wide `configureKortix()` seam.
 
 /**
@@ -1526,7 +1591,7 @@ export async function provisionWorkspaceWithToken(
     if (res.ok) {
       const project = (await res.json().catch(() => null)) as KortixProject | null;
       // A 200 whose body doesn't actually carry a project_id is not a usable
-      // success — report it as not-ok instead of handing the caller a project
+      // success â€” report it as not-ok instead of handing the caller a project
       // it can't build a `/projects/{id}` path from.
       if (!project?.project_id) return { ok: false, limitReached: false };
       return { ok: true, project };

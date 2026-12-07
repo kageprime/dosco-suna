@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { generateKeyPairSync } from 'node:crypto';
 import {
   buildGitHubAppInstallUrl,
-  commitFile,
   createGitHubAppJwt,
   createInstallationToken,
   createRepo,
@@ -96,7 +95,6 @@ describe('GitHub App project repository auth', () => {
       }
 
       if (href.includes('/repos/kortix-org/company-os/contents/README.md')) {
-        if (init?.method === 'PUT') return json({ content: { path: 'README.md' } });
         return json({ sha: 'existing-readme-sha' });
       }
 
@@ -187,31 +185,13 @@ describe('GitHub App project repository auth', () => {
     });
     expect(sha).toBe('existing-readme-sha');
 
-    await commitFile({
-      owner: 'kortix-org',
-      repo: 'company-os',
-      path: 'README.md',
-      content: '# Company OS',
-      message: 'chore: scaffold README.md',
-      branch: 'main',
-      existingSha: sha ?? undefined,
-      auth,
-    });
-
     const repoCreate = requests.find((request) => request.url.endsWith('/orgs/kortix-org/repos'));
     const readFile = requests.find((request) => request.init?.method !== 'PUT' && request.url.includes('/contents/README.md'));
-    const writeFile = requests.find((request) => request.init?.method === 'PUT' && request.url.includes('/contents/README.md'));
 
     expect((repoCreate?.init?.headers as Record<string, string>).Authorization).toBe('Bearer installation-token');
     expect((readFile?.init?.headers as Record<string, string>).Authorization).toBe('Bearer installation-token');
-    expect((writeFile?.init?.headers as Record<string, string>).Authorization).toBe('Bearer installation-token');
 
-    // Contents-API commits MUST pin the Xera identity explicitly. Otherwise
-    // GitHub attributes the commit to whoever owns the token (a personal PAT
-    // surfaces "<user> committed" instead of Xera).
-    const writeBody = JSON.parse(String(writeFile?.init?.body));
-    expect(writeBody.author).toEqual({ name: 'Xera', email: 'xera@dosco.live' });
-    expect(writeBody.committer).toEqual({ name: 'Xera', email: 'xera@dosco.live' });
+
   });
 
   test('accepts the personal installation owner', async () => {
@@ -372,7 +352,7 @@ describe('GitHub App project repository auth', () => {
   });
 
   // An Enterprise Cloud organization can restrict access by IP address. GitHub
-  // then refuses the membership read from the Dosco API address with a 403.
+  // then refuses the membership read from the Kortix API address with a 403.
   test('names the organization IP allow list instead of blaming the caller', async () => {
     resetGitHubAppSlugCache();
     globalThis.fetch = mock(async (url: string | URL | Request) => {

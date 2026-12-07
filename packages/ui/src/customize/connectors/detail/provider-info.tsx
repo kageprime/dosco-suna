@@ -6,7 +6,6 @@ import { Button } from '../../../primitives/button';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../../primitives/hover-card';
 import { useTranslations } from '../../../i18n';
 
-
 /** The Provider value: the managed partner (Composio), else the app itself. */
 export function providerName(appName: string, managedBy: string | null): string {
   return managedBy ?? appName;
@@ -15,9 +14,9 @@ export function providerName(appName: string, managedBy: string | null): string 
 /**
  * The info button on the Provider label that explains who manages what.
  *
- * Managed (Composio, Pipedream): Dosco holds the login through the provider,
+ * Managed (Composio): Kortix holds the login through the provider,
  * and the app runs the actions. Direct (MCP, OpenAPI, …): agents call the app
- * itself, and Dosco attaches the stored credential to each call.
+ * itself, and Kortix attaches the stored credential to each call.
  */
 export function ProviderInfo({
   appName,

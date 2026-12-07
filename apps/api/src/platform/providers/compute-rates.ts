@@ -7,10 +7,10 @@ export interface ProviderComputeRateCard {
 }
 
 // Per-second customer pricing for the reserved sandbox spec in kortix.yaml:
-// Platinum's list rates, at 1× (no markup), on every provider.
-//   vCPU  $0.0324 / core-hour        → 0.000009          per core-second
-//   RAM   $0.0108 / GB-hour          → 0.000003          per GB-second
-//   disk  $0.0526 / GB-month (730 h) → 0.0526/730/3600   per GB-second
+// Platinum's list rates, at 1Ã— (no markup), on every provider.
+//   vCPU  $0.0324 / core-hour        â†’ 0.000009          per core-second
+//   RAM   $0.0108 / GB-hour          â†’ 0.000003          per GB-second
+//   disk  $0.0526 / GB-month (730 h) â†’ 0.0526/730/3600   per GB-second
 // The full reserved spec is billed; there is no free allowance.
 const HOURS_PER_MONTH = 730;
 const CUSTOMER_COMPUTE_RATE_CARD: ProviderComputeRateCard = {
@@ -22,17 +22,16 @@ const CUSTOMER_COMPUTE_RATE_CARD: ProviderComputeRateCard = {
 // Keep every provider explicit: adding a provider must also select its customer rate.
 const PROVIDER_COMPUTE_RATE_CARDS: Record<ProviderName, ProviderComputeRateCard> = {
   platinum: CUSTOMER_COMPUTE_RATE_CARD,
-  daytona: CUSTOMER_COMPUTE_RATE_CARD,
   e2b: CUSTOMER_COMPUTE_RATE_CARD,
 };
 
-/** A legacy `e2b` compute window (E2B support is discontinued) closes at the same rate. */
+/** A legacy `daytona` or `e2b` compute window (both providers removed) closes at the same rate. */
 export function getProviderComputeRateCard(name: string): ProviderComputeRateCard {
   return PROVIDER_COMPUTE_RATE_CARDS[name as ProviderName] ?? CUSTOMER_COMPUTE_RATE_CARD;
 }
 
 /**
- * Platinum's list prices in µ$, as Platinum's own config sets them
+ * Platinum's list prices in Âµ$, as Platinum's own config sets them
  * (platinum apps/api/src/config.ts `BILLING_POLICY`): the source the customer
  * rates below are derived from. Change them when Platinum changes its prices.
  */
@@ -48,7 +47,7 @@ export const PLATINUM_LIST_PRICE_MICROS = {
 } as const;
 
 /**
- * What Dosco charges over Platinum's list price. Compute is billed at 1×:
+ * What Dosco charges over Platinum's list price. Compute is billed at 1Ã—:
  * CUSTOMER_COMPUTE_RATE_CARD equals PLATINUM_LIST_PRICE_MICROS for vCPU and
  * RAM (compute-rates.test.ts pins it). Storage uses the same ratio.
  */
@@ -69,12 +68,12 @@ export type StorageResourceKind =
   | 'box_disk_archived';
 
 /**
- * Customer storage rates in USD per GiB-hour: Platinum's list price × PLATINUM_MARKUP.
- *   volume             $0.000082 / GiB-hour (≈ $0.0599 / GiB-month of 730 h)
+ * Customer storage rates in USD per GiB-hour: Platinum's list price Ã— PLATINUM_MARKUP.
+ *   volume             $0.000082 / GiB-hour (â‰ˆ $0.0599 / GiB-month of 730 h)
  *   volume_snapshot    $0.000055 / GiB-hour
  *   scratch            $0.000036 / GiB-hour
  *   worker_storage     $0.000082 / GiB-hour (Dosco's own Workers: recorded, never charged)
- *   box_disk           $0.000072 / GB-hour of disk_gb (≈ $0.0526 / GB-month, the running disk rate)
+ *   box_disk           $0.000072 / GB-hour of disk_gb (â‰ˆ $0.0526 / GB-month, the running disk rate)
  *   box_disk_archived  $0.000036 / GB-hour of disk_gb
  * Billed from the first GiB-hour on every plan; there is no free allowance.
  */

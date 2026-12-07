@@ -432,11 +432,12 @@ flow(
         if (role !== 'manager') throw new Error(`member role is ${role}, expected manager`);
       });
 
-      await ctx.step('`all` includes project.members.manage: root demotes the member back (2xx); read-back says `member`', async () => {
+      await ctx.step('`all` with no rule: changing a role administers the workspace, so it asks by default → 202, held; read-back still `manager`', async () => {
         const r = await setRole(root, 'member');
-        if (r.statusCode < 200 || r.statusCode >= 300) throw new Error(`root demote: ${r.statusCode} ${r.text().slice(0, 400)}`);
+        if (r.statusCode !== 202) throw new Error(`root demote: ${r.statusCode} ${r.text().slice(0, 400)}`);
+        if (r.json<{ status?: string }>().status !== 'pending_approval') throw new Error(`root demote: ${r.text().slice(0, 400)}`);
         const role = await memberRole();
-        if (role !== 'member' && role !== 'user') throw new Error(`member role is ${role}, expected member`);
+        if (role !== 'manager') throw new Error(`member role is ${role}, expected manager`);
       });
 
       await ctx.step('HUMAN_ONLY (minting credentials): `all` cannot mint a project token (403 agent_human_only_action)', async () => {
@@ -444,9 +445,9 @@ flow(
         assertDenial(r, 'agent_human_only_action', 'project.credentials.issue');
       });
 
-      await ctx.step('HUMAN_ONLY (moving money): `all` cannot delete the workspace (403 agent_human_only_action); it stays active', async () => {
+      await ctx.step('always ask: `all` deleting the workspace → 202, held for a person; it stays active', async () => {
         const r = await root.client.del('/v1/workspaces/:projectId', { params: { projectId: project.id } });
-        assertDenial(r, 'agent_human_only_action', 'project.delete');
+        r.status(202).body().has('$.status', 'pending_approval').has('$.operation', 'workspaces.delete');
         const read = await world.owner.get('/v1/workspaces/:projectId', { params: { projectId: project.id } });
         read.status(200).body().has('$.status', 'active');
       });
@@ -469,14 +470,19 @@ flow(
       'GET /v1/accounts/:accountId/iam/agent-identities',
       'GET /v1/connectors/workspaces/:projectId/catalog',
       'GET /v1/workspaces/:projectId/triggers',
+      'POST /v1/workspaces/:projectId/triggers',
+      'POST /v1/accounts/:accountId/iam/roles',
+      'POST /v1/accounts/:accountId/iam/policies',
       'POST /v1/workspaces/:projectId/triggers/:slug/fire',
+      'POST /v1/workspaces/:projectId/events',
+      'GET /v1/workspaces/:projectId/events/:eventId',
       'POST /v1/accounts/:accountId/iam/assignments',
       'GET /v1/workspaces/:projectId/files',
       'GET /v1/workspaces/:projectId/sessions',
     ],
   },
   async (ctx) => {
-    const { team, project, world } = await governedWorld(ctx);
+    const { team, project, world } = await governedWorld(ctx, { enterprise: true });
     const member = await projectMember(team, project.id);
     const admin = await team.addMember('admin');
     const nightly: AgentDecl = { kortix_permissions: ['project.file.read', 'project.session.read'] };
@@ -490,7 +496,9 @@ flow(
         // most every 60 s, so a second manifest commit could be read stale.
         await world.writeManifest(manifest(
           { nightly },
-          `triggers:\n  - slug: agp-nightly\n    type: cron\n    cron: "0 9 * * *"\n    prompt: summarize open work\n    agent: nightly\n    session_mode: pinned\n    session_id: ${pinnedSessionId}\n`,
+          `triggers:\n  - slug: agp-nightly\n    type: cron\n    cron: "0 9 * * *"\n    prompt: summarize open work\n    agent: nightly\n    session_mode: pinned\n    session_id: ${pinnedSessionId}\n` +
+            // An event handler that prompts the same pinned run: an emit starts its agent, `nightly`, never the declared `default`.
+            `  - slug: agp-nightly-events\n    on: { event: "agp.check.*" }\n    run: { prompt: "handle the check", session: pinned, session_id: ${pinnedSessionId} }\n`,
         ));
         run = await world.mintAgentSession({ agent: 'nightly', launcher: null, sessionId: pinnedSessionId });
         const r = await world.owner.get('/v1/workspaces/:projectId/triggers', { params: { projectId: project.id } });
@@ -519,6 +527,34 @@ flow(
         if (rows.length) throw new Error(`a denied fire queued ${rows.length} command(s)`);
       });
 
+      const pinTrigger = (slug: string) =>
+        ctx.client.as(member).post('/v1/workspaces/:projectId/triggers',
+          { slug, name: slug, type: 'cron', cron: '0 10 * * *', prompt_template: 'pinned check', session_mode: 'pinned', session_id: run.sessionId },
+          { params: { projectId: project.id } });
+
+      await ctx.step("a member who may create triggers but not run nightly pins one to the nightly run → 403: the pinned session's agent is asked", async () => {
+        // The member role reads and fires triggers; a custom role adds create, never an agent grant.
+        const role = (await world.owner.post('/v1/accounts/:accountId/iam/roles',
+          { key: 'trigger_author', name: 'trigger_author', resourceType: 'project', actions: ['project.trigger.create', 'project.file.write'] },
+          { params: { accountId: world.accountId } })).status(201).json<{ role_id: string }>();
+        (await world.owner.post('/v1/accounts/:accountId/iam/policies',
+          { principalType: 'member', principalId: member.userId, roleId: role.role_id, scopeType: 'project', scopeId: project.id },
+          { params: { accountId: world.accountId } })).status(201);
+        // A session every member may read (Strix's case: pinning to a teammate's readable session).
+        await world.db.query("UPDATE kortix.project_sessions SET visibility = 'project' WHERE session_id = $1", [run.sessionId]);
+        assertDenial(await pinTrigger('agp-pin-denied'), 'no_agent_access');
+      });
+
+      await ctx.step("a member without run(nightly) emits an event the pinned handler hears → the run is skipped: the pinned session's agent is asked", async () => {
+        const r = await ctx.client.as(member).post('/v1/workspaces/:projectId/events', { type: 'agp.check.sent', data: { n: 1 } }, { params: { projectId: project.id } });
+        r.status(201);
+        const [emitted] = r.json<{ events: Array<{ id: string }> }>().events;
+        const detail = (await world.owner.get('/v1/workspaces/:projectId/events/:eventId', { params: { projectId: project.id, eventId: emitted!.id } }))
+          .status(200).json<{ handlers: Array<{ trigger: string; status: string; reason: string | null }> }>();
+        const handler = detail.handlers.find((h) => h.trigger === 'agp-nightly-events');
+        if (handler?.status !== 'skipped' || !handler.reason?.includes('nightly')) throw new Error(`pinned emit: ${JSON.stringify(detail.handlers)}`);
+      });
+
       await ctx.step('with run(member, nightly) the fire is accepted (202) and a prompt is queued for the pinned run', async () => {
         await world.grantRun('nightly', member);
         const r = await fire();
@@ -527,6 +563,10 @@ flow(
         if (rows.length !== 1 || rows[0].source !== 'trigger:manual') {
           throw new Error(`expected one trigger:manual command, got ${JSON.stringify(rows)}`);
         }
+      });
+
+      await ctx.step('with run(nightly) and no grant on the default agent, the member pins a trigger to the nightly run (201)', async () => {
+        (await pinTrigger('agp-pin-allowed')).status(201);
       });
 
       await ctx.step("the trigger run's token has no human: on_behalf_of_user_id is NULL", async () => {
@@ -722,28 +762,17 @@ flow(
         await expectReach(trigger, false, 'trigger session');
       });
 
-      await ctx.step("an admin prompts the private session (202) while its delivery waits; the token still acts for the human", async () => {
-        // Hold delivery: a claimed command keeps the queued prompts away from
-        // a runtime this flow never provisions (same device as SESS-29).
-        await world.db.query(
-          `INSERT INTO kortix.session_lifecycle_commands
-             (command_id, command_type, source, status, project_id, session_id, account_id,
-              actor_user_id, payload, locked_by, locked_until)
-           VALUES (gen_random_uuid(), 'continue_session', 'ui', 'running', $1, $2, $3, $4,
-             '{"text":"hold","clientMessageId":"agp8-hold"}'::jsonb, 'AGP-8', now() + interval '1 hour')`,
-          [project.id, privateRun.sessionId, team.id, human.userId],
-        );
+      await ctx.step("an admin under session oversight cannot prompt the private session (403 session_read_only); the token still acts for the human", async () => {
+        // Oversight reads a private session's chat only: no turn.
         const r = await ctx.client.as(admin).post('/v1/workspaces/:projectId/sessions/:sessionId/prompts', {
           client_message_id: 'agp8-admin',
           message_id: 'msg_0123456789abAgPeIgHtAdMnXy',
           parts: [{ type: 'text', text: 'status please' }],
         }, { params: { projectId: project.id, sessionId: privateRun.sessionId } });
-        r.status([200, 202]);
-        // The session token changes hands when the admin's TURN starts
-        // (SESS-39), not when the prompt is queued behind the human's turn.
+        r.status(403).body().has('$.code', 'session_read_only');
         const onBehalfOf = await world.readOnBehalfOf(privateRun.sessionId);
-        if (onBehalfOf !== human.userId) throw new Error(`on_behalf_of = ${onBehalfOf} while the admin's prompt waits`);
-        await expectReach(privateRun, true, 'private session while the admin prompt waits');
+        if (onBehalfOf !== human.userId) throw new Error(`on_behalf_of = ${onBehalfOf} after the refused admin prompt`);
+        await expectReach(privateRun, true, 'private session after the refused admin prompt');
       });
     } finally {
       await world.db.query('DELETE FROM kortix.connectors WHERE project_id = $1 AND slug = $2', [project.id, slug]).catch(() => {});
@@ -1003,7 +1032,7 @@ flow(
     const pushOnly = { kortix_permissions: ['project.read', 'project.write', 'project.gitops.read', 'project.gitops.push'] };
     const mergeOnly = { kortix_permissions: ['project.read', 'project.write', 'project.gitops.read', 'project.gitops.push', 'project.gitops.merge', 'project.gitops.ref.any'] };
     // Every permission a default-branch push asks for, but not everything a grant can confer.
-    const pushAll = { kortix_permissions: ['project.read', 'project.write', 'project.gitops.read', 'project.gitops.push', 'project.gitops.ref.any', 'project.agent.write', 'project.trigger.create', 'project.trigger.update', 'project.trigger.delete', 'project.connector.write', 'project.app.write', 'project.skill.write', 'project.command.write', 'project.sandbox.write', 'project.secret.write', 'project.settings.write', 'project.customize.write'] };
+    const pushAll = { kortix_permissions: ['project.read', 'project.write', 'project.gitops.read', 'project.gitops.push', 'project.gitops.ref.any', 'project.agent.write', 'project.trigger.read', 'project.trigger.create', 'project.trigger.update', 'project.trigger.delete', 'project.connector.write', 'project.app.write', 'project.skill.write', 'project.command.write', 'project.sandbox.write', 'project.secret.write', 'project.settings.write', 'project.customize.write'] };
     const agents = (courierSecrets: string[]) => ({
       builder: { kortix_permissions: [...base.kortix_permissions] },
       drafter: { kortix_permissions: [...pushOnly.kortix_permissions] },
@@ -1017,9 +1046,13 @@ flow(
         await world.localRepoPath();
         await world.writeManifest(manifest(agents([])));
       });
-      const run = await world.mintAgentSession({ agent: 'builder', launcher: ctx.P.OWNER });
+      // Shared with the project: `merger`'s session token reads its requests,
+      // so a merge by `merger` reaches the permission checks.
+      const run = await world.mintAgentSession({ agent: 'builder', launcher: ctx.P.OWNER, visibility: 'project' });
       const drafter = await world.mintAgentSession({ agent: 'drafter', launcher: ctx.P.OWNER });
       const merger = await world.mintAgentSession({ agent: 'merger', launcher: ctx.P.OWNER });
+      // A private session: `merger` may not read its requests.
+      const hidden = await world.mintAgentSession({ agent: 'builder', launcher: ctx.P.OWNER });
       const pusher = await world.mintAgentSession({ agent: 'pusher', launcher: ctx.P.OWNER });
       const keeper = await world.mintAgentSession({ agent: 'keeper', launcher: ctx.P.OWNER });
       // The secret-grant route commits the manifest itself, so it runs while the
@@ -1105,7 +1138,24 @@ flow(
         if (!(await readFile(manifestPath, 'utf8')).includes('agp-hourly')) throw new Error('main lacks the merged trigger');
       });
       // From here on every CR from builder's branch is refused, so its commits stay unmerged.
-      await ctx.step('an agent grants only what it holds: builder cannot merge a CR making itself `all` → 403 agent_grant_escalation; main unchanged', async () => {
+      await ctx.step('an agent grants only what it holds: builder cannot merge a CR granting itself project.secret.write, which it lacks → 403 agent_grant_escalation; main unchanged', async () => {
+        const manifestPath = join(work, 'kortix.yaml');
+        const current = await readFile(manifestPath, 'utf8');
+        const widened = current.replace(/(builder:\n {4}kortix_permissions: \[[^\]]*)\]/, '$1,"project.secret.write"]');
+        if (widened === current) throw new Error('manifest edit did not apply');
+        await writeFile(manifestPath, widened);
+        await commitAndPush('agents: let builder write secrets');
+        const crId = await openCr('Builder writes secrets');
+        const before = await mainSha();
+        const r = await mergeAs(run.client, crId);
+        r.status(403).body().has('$.code', 'agent_grant_escalation');
+        if ((await mainSha()) !== before) throw new Error('a refused merge moved main');
+        (await world.owner.post(`${crPath}/:crId/close`, {}, { params: { projectId: project.id, crId } })).status(200);
+      });
+      // `all` also gives builder project.config.automerge, which only a merger
+      // who holds it may grant (projects/agents/automerge-grant.ts); that check
+      // runs before the grant ceiling.
+      await ctx.step('builder cannot merge a CR making itself `all`: it would newly hold project.config.automerge → 403 agent_scope_insufficient (project.config.automerge); main unchanged', async () => {
         const manifestPath = join(work, 'kortix.yaml');
         const current = await readFile(manifestPath, 'utf8');
         const widened = current.replace(/builder:\n {4}kortix_permissions: \[[^\]]*\]/, 'builder:\n    kortix_permissions: "all"');
@@ -1114,8 +1164,7 @@ flow(
         await commitAndPush('agents: make builder all');
         const crId = await openCr('Make builder all');
         const before = await mainSha();
-        const r = await mergeAs(run.client, crId);
-        r.status(403).body().has('$.code', 'agent_grant_escalation');
+        assertDenial(await mergeAs(run.client, crId), 'agent_scope_insufficient', 'project.config.automerge');
         if ((await mainSha()) !== before) throw new Error('a refused merge moved main');
         (await world.owner.post(`${crPath}/:crId/close`, {}, { params: { projectId: project.id, crId } })).status(200);
       });
@@ -1141,6 +1190,17 @@ flow(
         const crId = await openCr('Make merger all');
         const before = await mainSha();
         assertDenial(await mergeAs(merger.client, crId), 'agent_scope_insufficient', 'project.agent.write');
+        if ((await mainSha()) !== before) throw new Error('a refused merge moved main');
+        (await world.owner.post(`${crPath}/:crId/close`, {}, { params: { projectId: project.id, crId } })).status(200);
+      });
+      await ctx.step('a request of a private session: `merger`, which may merge but may not read it, gets 404; main unchanged', async () => {
+        const hiddenAuth = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: `Authorization: Bearer ${hidden.secret}` };
+        await git(['push', 'origin', `HEAD:refs/heads/${hidden.sessionId}`], { cwd: work, env: hiddenAuth });
+        const opened = await hidden.client.post(crPath, { title: 'Private change', head_ref: hidden.sessionId }, { params: { projectId: project.id } });
+        opened.status(201);
+        const crId = String(opened.json<any>().cr_id);
+        const before = await mainSha();
+        (await mergeAs(merger.client, crId)).status(404).body().has('$.error', 'Change request not found');
         if ((await mainSha()) !== before) throw new Error('a refused merge moved main');
         (await world.owner.post(`${crPath}/:crId/close`, {}, { params: { projectId: project.id, crId } })).status(200);
       });
@@ -1193,6 +1253,7 @@ flow(
       'GET /v1/connectors/workspaces/:projectId/catalog',
       'GET /v1/workspaces/:projectId/files',
       'GET /v1/accounts/:accountId/audit',
+      'PATCH /v1/accounts/:accountId/iam/session-oversight',
       'GET /v1/git/:project/info/refs',
       'POST /v1/git/:project/git-upload-pack',
       'POST /v1/git/:project/git-receive-pack',
@@ -1292,10 +1353,26 @@ flow(
             if (e[key] !== value) throw new Error(`${action}: ${key} = ${JSON.stringify(e[key])}, expected ${value}: ${JSON.stringify(e).slice(0, 800)}`);
           }
         }
+        // The run is the human's private session: without session oversight the owner reads
+        // who did what, never the row's metadata (the refs).
         const push = events.find((row) => row.action === 'git.push')!;
-        const ref = (push.metadata?.refs ?? []).find((r: any) => r.ref === `refs/heads/${run.sessionId}`);
-        if (!ref || ref.kind !== 'create' || ref.new_sha !== pushed || !/^0+$/.test(ref.old_sha)) {
-          throw new Error(`git.push refs do not record the branch create → ${pushed}: ${JSON.stringify(push.metadata).slice(0, 600)}`);
+        if (JSON.stringify(push.metadata) !== '{}') throw new Error(`git.push metadata of a private run is shown without session oversight: ${JSON.stringify(push.metadata).slice(0, 600)}`);
+        const oversight = (enabled: boolean) =>
+          world.owner.patch('/v1/accounts/:accountId/iam/session-oversight', { enabled }, { params: { accountId: team.id } });
+        (await oversight(true)).status(200);
+        try {
+          await eventually('the git.push refs with session oversight on', async () => {
+            const page = await world.owner.get('/v1/accounts/:accountId/audit', {
+              params: { accountId: team.id },
+              query: { project_id: project.id, session_id: run.sessionId, action: 'git.push' },
+            });
+            const row = page.statusCode === 200 ? page.json<{ events: Array<Record<string, any>> }>().events.find((e) => e.action === 'git.push') : undefined;
+            const ref = (row?.metadata?.refs ?? []).find((r: any) => r.ref === `refs/heads/${run.sessionId}`);
+            const ok = !!ref && ref.kind === 'create' && ref.new_sha === pushed && /^0+$/.test(ref.old_sha);
+            return { ok, detail: `git.push refs do not record the branch create → ${pushed}: ${JSON.stringify(row?.metadata ?? null).slice(0, 600)}` };
+          });
+        } finally {
+          (await oversight(false)).status(200);
         }
       });
     } finally {
@@ -1559,6 +1636,62 @@ flow(
       });
     } finally {
       sandbox.dispose();
+      await world.close();
+    }
+  },
+);
+
+// ── AGP-16 — a governed agent points the default agent only at a grant it holds ──
+// Every `default` session runs with the default agent's grant. An agent with
+// project.agent.write may move the default only to an agent whose grant it
+// holds itself (the shared grant ceiling, iam/agent-grant-ceiling.ts).
+flow(
+  'AGP-16',
+  {
+    domain: 'agent-principals',
+    requires: ['database'],
+    timeoutMs: 180_000,
+    routes: ['PUT /v1/workspaces/:projectId/default-agent', 'GET /v1/workspaces/:projectId/files/content'],
+  },
+  async (ctx) => {
+    const { world } = await governedWorld(ctx);
+    const roster = manifest({
+      worker: { kortix_permissions: ['project.agent.write', 'project.file.read'], connectors: [], secrets: [] },
+      narrow: { kortix_permissions: ['project.agent.write'], connectors: [], secrets: [] },
+      wide: { kortix_permissions: ['project.agent.write', 'project.file.read', 'project.secret.read'], connectors: [], secrets: [] },
+    });
+    const setDefault = (client: AgentSession['client'], agent: string) =>
+      client.put('/v1/workspaces/:projectId/default-agent', { agent }, { params: { projectId: world.projectId } });
+    const committedManifest = async () =>
+      (await world.owner.get('/v1/workspaces/:projectId/files/content', { params: { projectId: world.projectId }, query: { path: 'kortix.yaml' } }))
+        .status(200)
+        .json<{ content: string }>().content;
+    const mirrored = async () =>
+      (await world.db.query("SELECT metadata->>'default_agent' AS agent FROM kortix.projects WHERE project_id = $1", [world.projectId])).rows[0]?.agent ?? null;
+    try {
+      let worker!: AgentSession;
+      await ctx.step('commit agents worker, narrow and wide (wide also holds project.secret.read); a session of worker', async () => {
+        await world.writeManifest(roster);
+        worker = await world.mintAgentSession({ agent: 'worker', launcher: ctx.P.OWNER });
+      });
+
+      await ctx.step('worker points the default at wide → 403 agent_grant_escalation naming project.secret.read; kortix.yaml and the mirror unchanged', async () => {
+        const before = await committedManifest();
+        const mirrorBefore = await mirrored();
+        assertDenial(await setDefault(worker.client, 'wide'), 'agent_grant_escalation', 'project.secret.read');
+        if ((await committedManifest()) !== before) throw new Error('a refused default-agent change was committed');
+        if ((await mirrored()) !== mirrorBefore) throw new Error(`the default-agent mirror changed to ${await mirrored()}`);
+      });
+
+      await ctx.step('worker points the default at narrow (a grant it holds) → 200, kortix.yaml names narrow', async () => {
+        (await setDefault(worker.client, 'narrow')).status(200).body().has('$.default_agent', 'narrow');
+        if (!/^default_agent: narrow$/m.test(await committedManifest())) throw new Error('kortix.yaml does not name narrow');
+      });
+
+      await ctx.step('the owner (a person) points the default at wide → 200', async () => {
+        (await setDefault(world.owner, 'wide')).status(200).body().has('$.default_agent', 'wide');
+      });
+    } finally {
       await world.close();
     }
   },

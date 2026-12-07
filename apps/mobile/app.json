@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Dosco",
-    "slug": "dosco",
-    "version": "1.6.44",
+    "name": "Kortix",
+    "slug": "kortix",
+    "version": "1.6.98",
     "orientation": "portrait",
     "icon": "./assets/images/AppIcon-Light.png",
-    "scheme": "dosco",
+    "scheme": "kortix",
     "userInterfaceStyle": "automatic",
     "assetBundlePatterns": [
       "**/*"
@@ -13,20 +13,20 @@
     "ios": {
       "supportsTablet": true,
       "requireFullScreen": true,
-      "bundleIdentifier": "live.dosco.app",
+      "bundleIdentifier": "com.kortix.app",
       "usesAppleSignIn": true,
       "associatedDomains": [
-        "applinks:dosco.live",
-        "applinks:www.dosco.live",
-        "webcredentials:dosco.live"
+        "applinks:kortix.com",
+        "applinks:www.kortix.com",
+        "applinks:staging.kortix.com",
+        "webcredentials:kortix.com"
       ],
       "infoPlist": {
         "UIViewControllerBasedStatusBarAppearance": false,
-        "NSCameraUsageDescription": "Dosco needs camera access so you can attach photos to a session.",
-        "NSPhotoLibraryUsageDescription": "Dosco needs access to your photo library so you can attach images to a session.",
-        "NSSpeechRecognitionUsageDescription": "Dosco turns your speech into text when you dictate a message.",
-        "NSMicrophoneUsageDescription": "Dosco uses the microphone when you dictate a message and when you record a video to attach to a session.",
-        "NSUserTrackingUsageDescription": "Dosco uses analytics to improve your experience and understand how features are used. For example, we track which AI features are most helpful so we can make the app better for everyone."
+        "NSCameraUsageDescription": "Kortix needs camera access so you can attach photos to a session.",
+        "NSPhotoLibraryUsageDescription": "Kortix needs access to your photo library so you can attach images to a session.",
+        "NSMicrophoneUsageDescription": "Kortix uses the microphone when you dictate a message and when you record a video to attach to a session.",
+        "NSUserTrackingUsageDescription": "Kortix uses analytics to improve your experience and understand how features are used. For example, we track which AI features are most helpful so we can make the app better for everyone."
       },
       "appleTeamId": "T8G9J33433",
       "privacyManifests": {
@@ -67,7 +67,7 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#F0F0E9"
       },
-      "package": "live.dosco.mobile",
+      "package": "com.kortix.application",
       "intentFilters": [
         {
           "action": "VIEW",
@@ -75,33 +75,33 @@
           "data": [
             {
               "scheme": "https",
-              "host": "dosco.live",
-              "pathPrefix": "/auth/callback"
-            },
-            {
-              "scheme": "https",
-              "host": "www.dosco.live",
-              "pathPrefix": "/auth/callback"
-            }
-          ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
-        },
-        {
-          "action": "VIEW",
-          "autoVerify": true,
-          "data": [
-            {
-              "scheme": "https",
-              "host": "dosco.live",
+              "host": "kortix.com",
               "pathPrefix": "/share"
             },
             {
               "scheme": "https",
-              "host": "www.dosco.live",
+              "host": "kortix.com",
+              "pathPattern": "/workspaces/.*/sessions/.*"
+            },
+            {
+              "scheme": "https",
+              "host": "www.kortix.com",
               "pathPrefix": "/share"
+            },
+            {
+              "scheme": "https",
+              "host": "www.kortix.com",
+              "pathPattern": "/workspaces/.*/sessions/.*"
+            },
+            {
+              "scheme": "https",
+              "host": "staging.kortix.com",
+              "pathPrefix": "/share"
+            },
+            {
+              "scheme": "https",
+              "host": "staging.kortix.com",
+              "pathPattern": "/workspaces/.*/sessions/.*"
             }
           ],
           "category": [
@@ -115,13 +115,6 @@
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "com.google.android.gms.permission.AD_ID"
-      ],
-      "permissions": [
-        "android.permission.RECORD_AUDIO",
-        "com.google.android.gms.permission.AD_ID",
-        "android.permission.MODIFY_AUDIO_SETTINGS",
-        "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ]
     },
     "web": {
@@ -160,28 +153,15 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Dosco needs camera access so you can attach photos to a session.",
-          "photosPermission": "Dosco needs access to your photo library so you can attach images to a session.",
-          "microphonePermission": "Dosco uses the microphone when you dictate a message and when you record a video to attach to a session."
-        }
-      ],
-      [
-        "expo-speech-recognition",
-        {
-          "microphonePermission": "Dosco uses the microphone when you dictate a message and when you record a video to attach to a session.",
-          "speechRecognitionPermission": "Dosco turns your speech into text when you dictate a message.",
-          "androidSpeechServicePackages": [
-            "com.google.android.googlequicksearchbox",
-            "com.google.android.as",
-            "com.google.android.tts",
-            "com.samsung.android.bixby.agent"
-          ]
+          "cameraPermission": "Kortix needs camera access so you can attach photos to a session.",
+          "photosPermission": "Kortix needs access to your photo library so you can attach images to a session.",
+          "microphonePermission": "Kortix uses the microphone when you dictate a message and when you record a video to attach to a session."
         }
       ],
       [
         "expo-tracking-transparency",
         {
-          "userTrackingPermission": "Dosco uses analytics to improve your experience and understand how features are used. For example, we track which AI features are most helpful so we can make the app better for everyone."
+          "userTrackingPermission": "Kortix uses analytics to improve your experience and understand how features are used. For example, we track which AI features are most helpful so we can make the app better for everyone."
         }
       ],
       [
@@ -193,33 +173,46 @@
         }
       ],
       "expo-asset",
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Kortix uses the microphone when you dictate a message and when you record a video to attach to a session."
+        }
+      ],
       "expo-font",
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-localization",
+      [
+        "expo-share-intent",
+        {
+          "disableIOS": true,
+          "iosShareExtensionName": "Kortix Share",
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsImageWithMaxCount": 10,
+            "NSExtensionActivationSupportsFileWithMaxCount": 10
+          },
+          "androidIntentFilters": ["*/*"],
+          "androidMultiIntentFilters": ["*/*"]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
     },
-    "owner": "ka9es-team",
-    "runtimeVersion": "1.6.44",
+    "extra": {
+      "eas": {
+        "projectId": "9fca3cff-a291-41c9-88b9-feb8053b990f"
+      }
+    },
+    "owner": "kortix",
+    "runtimeVersion": "1.6.98",
     "updates": {
-      "url": "https://u.expo.dev/2e700259-ff47-4127-9fcf-f9a435746a13",
+      "url": "https://u.expo.dev/9fca3cff-a291-41c9-88b9-feb8053b990f",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
-    },
-    "extra": {
-      "router": {
-        "asyncRoutes": {
-          "web": true
-        }
-      },
-      "expo-navigation-bar": {
-        "enforceContrast": false
-      },
-      "eas": {
-        "projectId": "2e700259-ff47-4127-9fcf-f9a435746a13"
-      }
     }
   }
 }

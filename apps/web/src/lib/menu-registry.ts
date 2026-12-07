@@ -45,8 +45,9 @@ import {
   FolderOpenIcon as FolderOpen,
   GitDiffIcon as GitCompareArrows,
   GlobeIcon as Globe,
-  HardDrivesIcon as HardDrives,
+  BooksIcon as Books,
   CardsThreeIcon as GalleryVerticalEnd,
+  HardDrivesIcon as HardDrives,
   KeyIcon as KeyRound,
   StackIcon as Layers,
   LifebuoyIcon as Lifebuoy,
@@ -59,17 +60,18 @@ import {
   QuestionIcon as QuestionMark,
   ArrowClockwiseIcon as RefreshCw,
   BellIcon as Bell,
+  ScalesIcon as Scales,
   ScrollIcon as ScrollText,
   MagnifyingGlassIcon as Search,
   ShieldCheckIcon as ShieldCheck,
   SlidersHorizontalIcon as SlidersHorizontal,
-  StorefrontIcon as Storefront,
+  RobotIcon as Robot,
   TargetIcon as Target,
   ChartBarIcon as ChartBar,
   CalendarBlankIcon as CalendarBlank,
   TerminalIcon as Terminal,
   TextAlignLeftIcon as TextAlignLeft,
-  TrayIcon as Tray,
+  GitPullRequestIcon as GitPullRequest,
   UserPlusIcon as UserPlus,
   UsersIcon as UsersSolid,
   ImagesSquareIcon as WallpaperIcon,
@@ -225,6 +227,9 @@ export interface MenuItemDef {
    *  palette and the right sidebar both filter on it, fail-closed while the
    *  project detail is unresolved. */
   requiresFlag?: FeatureFlagKey;
+  /** If set, the item is hidden while the named per-project feature flag is
+   *  on: the surface it opens is replaced by the flag's own. */
+  hiddenByFlag?: FeatureFlagKey;
 }
 
 // ============================================================================
@@ -492,8 +497,12 @@ export const menuRegistry: MenuItemDef[] = [
     group: 'navigation',
     showIn: ['commandPalette'],
     kind: 'navigate',
-    // Lands inside Workspace settings › Agents (`/admin/agents`).
-    href: '/workspaces/{projectId}/admin/agents',
+    // `/customize` redirects to the first capability tab the caller may open
+    // — Agents, for anyone who can read them — so this entry lands where the
+    // sidebar's Customize row lands (Marko, 2026-09-01: Customize is
+    // agent-centric). It is kept as the palette's href rather than `/agent`
+    // so the two cannot drift: one redirect owns the landing rule.
+    href: '/workspaces/{projectId}/customize',
     requiresProject: true,
     keywords: 'customize configure setup capabilities overview hub',
   },
@@ -614,7 +623,7 @@ export const menuRegistry: MenuItemDef[] = [
     // 'apps' removed: it is the label of `proj-apps` (deployments), so the
     // one-word query for that page returned Connectors as well. 'connector' /
     // 'connectors' / 'connections' still cover everything this row is called.
-    keywords: 'connectors connections pipedream mcp openapi postman collections connector',
+    keywords: 'connectors connections mcp openapi postman collections connector',
   },
   {
     // The person's notification inbox, across projects: the workspace menu's
@@ -646,7 +655,7 @@ export const menuRegistry: MenuItemDef[] = [
     // 'connections' stays off this bag — it names `proj-connectors`.
     href: '/workspaces/{projectId}/admin/connectors?scope=channels',
     requiresProject: true,
-    keywords: 'channels channel slack teams discord email telegram inbox inbound messaging',
+    keywords: 'channels channel slack teams discord email telegram phone sms text call number inbox inbound messaging',
   },
   {
     id: 'proj-connectors-policies',
@@ -742,20 +751,6 @@ export const menuRegistry: MenuItemDef[] = [
     keywords: 'files folders drive shared company my folder access share',
   },
   {
-    // The project's artifacts (flag `artifacts`): docs, slides, boards and
-    // dashboards published as pages. Only where the sidebar row shows.
-    id: 'proj-artifacts',
-    label: 'Artifacts',
-    icon: GalleryVerticalEnd,
-    group: 'navigation',
-    showIn: ['commandPalette'],
-    kind: 'navigate',
-    href: '/workspaces/{projectId}/artifacts',
-    requiresProject: true,
-    requiresFlag: 'artifacts',
-    keywords: 'artifacts artefacts artefact docs doc slides deck presentation board design dashboard page published share',
-  },
-  {
     // The workspace's Spaces: named folders of its sessions (flag
     // `session_groups`). One space is /workspaces/<id>/space/<groupId>.
     id: 'proj-spaces',
@@ -770,6 +765,20 @@ export const menuRegistry: MenuItemDef[] = [
     keywords: 'spaces space folders groups session groups organize',
   },
   {
+    // The workspace's Bots (flag `kortix_bot`): the sidebar Bots row
+    // (`project-bots-nav.tsx`) and the rail's Bots button, same icon, same route, same gate.
+    id: 'proj-bots',
+    label: 'Bots',
+    icon: Robot,
+    group: 'navigation',
+    showIn: ['commandPalette'],
+    kind: 'navigate',
+    href: '/workspaces/{projectId}/bot',
+    requiresProject: true,
+    requiresFlag: 'kortix_bot',
+    keywords: 'bots bot assistant teammate chat point of contact',
+  },
+  {
     // The project's goals (flag `goals`): the sidebar Goals row
     // (`project-goals-nav.tsx`), same icon, same route, same gate.
     id: 'proj-goals',
@@ -782,20 +791,6 @@ export const menuRegistry: MenuItemDef[] = [
     requiresProject: true,
     requiresFlag: 'goals',
     keywords: 'goals goal objectives outcomes',
-  },
-  {
-    // The workspace calendar (flag `calendar`): the sidebar Calendar row
-    // (`project-calendar-nav.tsx`), same icon, same route, same gate.
-    id: 'proj-calendar',
-    label: 'Calendar',
-    icon: CalendarBlank,
-    group: 'navigation',
-    showIn: ['commandPalette'],
-    kind: 'navigate',
-    href: '/workspaces/{projectId}/calendar',
-    requiresProject: true,
-    requiresFlag: 'calendar',
-    keywords: 'calendar schedule agenda week month due deadline items triggers',
   },
   {
     // The project's evals (flag `evals`): Customize → Evals.
@@ -825,6 +820,22 @@ export const menuRegistry: MenuItemDef[] = [
     keywords: 'repo repository git files browser explorer code',
   },
   {
+    // The library (flag `library`): the Apps agents deploy and the docs,
+    // slides, sheets and pages they publish, named Library, at `/apps`.
+    id: 'proj-library',
+    label: 'Library',
+    icon: Books,
+    group: 'navigation',
+    showIn: ['commandPalette'],
+    kind: 'navigate',
+    href: '/workspaces/{projectId}/apps',
+    requiresProject: true,
+    requiresFlag: 'library',
+    keywords:
+      'apps deploy deployments serverless docker static hosting urls artifacts artefacts artefact docs doc slides deck presentation sheet board design dashboard page pdf published share folders library',
+  },
+  {
+    // `library` off: the Apps page lists the project's Apps only.
     id: 'proj-apps',
     label: 'Apps',
     icon: Globe,
@@ -833,7 +844,23 @@ export const menuRegistry: MenuItemDef[] = [
     kind: 'navigate',
     href: '/workspaces/{projectId}/apps',
     requiresProject: true,
+    hiddenByFlag: 'library',
     keywords: 'apps deploy deployments serverless docker static hosting urls',
+  },
+  {
+    // `library` off: the project's artifacts (flag `artifacts`), docs, slides
+    // and pages published as pages, on their own page.
+    id: 'proj-artifacts',
+    label: 'Artifacts',
+    icon: GalleryVerticalEnd,
+    group: 'navigation',
+    showIn: ['commandPalette'],
+    kind: 'navigate',
+    href: '/workspaces/{projectId}/artifacts',
+    requiresProject: true,
+    requiresFlag: 'artifacts',
+    hiddenByFlag: 'library',
+    keywords: 'artifacts artefacts artefact docs doc slides deck presentation board design dashboard page published share folders',
   },
   // `proj-config-general`, `proj-config-sandbox`, `proj-config-feature-flags`
   // are gone with `/workspaces/<id>/config` (retired 2026-09-02). General,
@@ -867,7 +894,7 @@ export const menuRegistry: MenuItemDef[] = [
     // is pinned (`command-palette.test.tsx`); this row is the capability page.
     id: 'proj-review-inbox',
     label: 'Review',
-    icon: Tray,
+    icon: GitPullRequest,
     group: 'navigation',
     showIn: ['commandPalette'],
     kind: 'navigate',
@@ -918,7 +945,7 @@ export const menuRegistry: MenuItemDef[] = [
   {
     // Kortix Capture is its own area: devices, install and its organization settings live under /capture.
     id: 'capture',
-    label: 'Capture',
+    label: 'Kortix Capture',
     icon: MonitorIcon,
     group: 'navigation',
     showIn: ['commandPalette'],
@@ -1137,6 +1164,19 @@ export const menuRegistry: MenuItemDef[] = [
       'branding logo icon favicon product name app name white label whitelabel theme identity',
   },
   {
+    id: 'account-dpa',
+    label: 'Workspace · DPA',
+    icon: Scales,
+    group: 'account',
+    showIn: ['commandPalette'],
+    kind: 'account',
+    // The optional data processing addendum, signed on Documenso: the last
+    // row of Security, for owners and admins on the Kortix cloud.
+    accountTab: 'settings',
+    requiresBilling: true,
+    keywords: 'dpa data processing addendum agreement gdpr legal contract sign signature privacy',
+  },
+  {
     id: 'account-audit',
     label: 'Workspace · Audit log',
     icon: ScrollText,
@@ -1228,13 +1268,13 @@ export const menuRegistry: MenuItemDef[] = [
   },
   {
     id: 'theme-light',
-    label: 'Light Theme',
+    label: 'Kortix Light Theme',
     icon: Sun,
     group: 'theme',
     showIn: ['commandPalette'],
     kind: 'theme',
     themeValue: 'light',
-    keywords: 'theme light mode bright day',
+    keywords: 'theme kortix light mode default bright day',
   },
   {
     id: 'theme-pure-light',
@@ -1248,13 +1288,13 @@ export const menuRegistry: MenuItemDef[] = [
   },
   {
     id: 'theme-dark',
-    label: 'Dark Theme',
+    label: 'Kortix Dark Theme',
     icon: Moon,
     group: 'theme',
     showIn: ['commandPalette'],
     kind: 'theme',
     themeValue: 'dark',
-    keywords: 'theme dark mode night',
+    keywords: 'theme kortix dark mode default night',
   },
   {
     id: 'theme-pure-dark',

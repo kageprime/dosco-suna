@@ -2,7 +2,7 @@
  * An App as JSON. Every response carries `capabilities` (the only thing
  * clients branch on), its `services`, `machines`, `volumes`, `labels`, `scale`
  * and active release `config`, `uses` / `used_by` (App links, by slug) and `auth` (the
- * issuer, audience and key set URL that verify the App's Dosco sign-in tokens).
+ * issuer, audience and key set URL that verify the App's Kortix sign-in tokens).
  */
 import { z } from '@hono/zod-openapi';
 import { appDeployments, appRuntimes, appVolumes, apps } from '@kortix/db';
@@ -16,7 +16,9 @@ import { groupScale, releaseConfigOf, servingGroups } from './release-config';
 import { appVmFor } from '@kortix/shared/app-config';
 import type { AppAccessMode } from './access';
 import { type AppHostingType, appCapabilities } from './capabilities';
+import { activeDomainsByApp } from './domains';
 import { type AppLinkSlugs, appLinkSlugs } from './links';
+import { appIconUrl } from './site-icon';
 import { projectIssuer } from './tokens';
 
 type AppRow = typeof apps.$inferSelect;
@@ -27,6 +29,8 @@ export const AppObject = z.object({}).passthrough().openapi('KortixApp');
 interface ActiveRelease {
   hostingType: AppHostingType;
   config: AppReleaseConfig | null;
+  /** A static release's icon file (site-icon.ts), or null. */
+  iconPath: string | null;
 }
 
 interface Fleet {
@@ -46,6 +50,7 @@ async function activeReleases(rows: AppRow[]): Promise<Map<string, ActiveRelease
     return [row.deploymentId, {
       hostingType,
       config: hostingType === 'static' || !app ? null : releaseConfigOf(row, app),
+      iconPath: hostingType === 'static' ? row.iconPath : null,
     }];
   }));
 }
@@ -89,6 +94,7 @@ function serializeApp(
   release: ActiveRelease | null,
   links: AppLinkSlugs,
   fleet: Fleet,
+  customDomains: string[],
 ) {
   const issuer = projectIssuer(row.projectId);
   const hostingType = release?.hostingType ?? null;
@@ -105,10 +111,22 @@ function serializeApp(
     ),
     slug: row.slug,
     name: row.name,
-    /** The external site for an external App, else the App's Dosco host. */
+    /** The external site for an external App, else the App's Kortix host. */
     url: row.externalUrl ?? appPublicUrl(row),
-    /** Set: the App is hosted elsewhere at this https URL; Dosco lists and frames it, and never deploys it. */
+    /**
+     * The App's icon, the image its browser tab shows (site-icon.ts): a signed
+     * URL for a static release, the site's own icon URL for an external App.
+     * Null: a server App, or no icon. Load it without a bearer token.
+     */
+    icon_url: row.externalUrl
+      ? row.externalIconUrl
+      : release?.iconPath && row.activeDeploymentId
+        ? appIconUrl(row.activeDeploymentId)
+        : null,
+    /** Set: the App is hosted elsewhere at this https URL; Kortix lists and frames it, and never deploys it. */
     external_url: row.externalUrl,
+    /** The custom domains that serve the App over HTTPS now (`app.acme.com`); the rest are under …/domains. */
+    custom_domains: customDomains,
     access_mode: row.accessMode as AppAccessMode,
     access_revision: row.accessRevision,
     desired_state: row.desiredState,
@@ -120,14 +138,16 @@ function serializeApp(
     idle_timeout_seconds: row.idleTimeoutSeconds,
     /** False for a static App: it runs no machine, so there is nothing to keep on. */
     always_on: hostingType === 'static' ? false : row.alwaysOn,
-    /** Verifies the Dosco sign-in tokens minted for this App (`aud` = app_id). */
+    /** Verifies the Kortix sign-in tokens minted for this App (`aud` = app_id). */
     auth: { issuer, audience: row.appId, jwks_uri: `${issuer}/jwks.json` },
     uses: links.uses,
     used_by: links.usedBy,
     /** Free-form labels (e.g. `backend`); they group and filter, nothing more. */
     labels: row.labels,
-    /** Where Dosco shows the App: `{ listed?, preview?: live | none, parent? }`. Presentation only. */
+    /** Where Kortix shows the App: `{ listed?, preview?: live | none, parent? }`. Presentation only. */
     display: row.display as AppDisplay,
+    /** The gallery folder the App is filed in (the artifact folders), or null at the root. Grouping only. */
+    folder_id: row.galleryFolderId ?? null,
     /** Machines per process group; a group not listed runs one. */
     scale: row.scale as Record<string, number>,
     /** The services of the active release: each with its URL (null when the host label would be too long). */
@@ -172,10 +192,11 @@ export type AppJson = ReturnType<typeof serializeApp>;
  * may open; absent = all.
  */
 export async function appsJson(rows: AppRow[], viewerId: string, openable?: Set<string>): Promise<AppJson[]> {
-  const [releases, links, fleet] = await Promise.all([
+  const [releases, links, fleet, domains] = await Promise.all([
     activeReleases(rows),
     appLinkSlugs(rows.map((row) => row.appId), viewerId),
     fleets(rows),
+    activeDomainsByApp(rows.map((row) => row.appId)),
   ]);
   return rows.map((row) =>
     serializeApp(
@@ -184,6 +205,7 @@ export async function appsJson(rows: AppRow[], viewerId: string, openable?: Set<
       row.activeDeploymentId ? (releases.get(row.activeDeploymentId) ?? null) : null,
       links.get(row.appId) ?? { uses: [], usedBy: [] },
       fleet.get(row.appId)!,
+      domains.get(row.appId) ?? [],
     ),
   );
 }

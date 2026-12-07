@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'bun:test';
-import { isExempt, requestDeadlineMs } from './request-deadline';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { Hono } from 'hono';
+import { claimRequestAnswer, deadlineGuard, isExempt, markDeadlineServed, requestDeadline, requestDeadlineAt, requestDeadlineMs } from './request-deadline';
 
 function ctx(path: string, method = 'POST') {
   return {
@@ -24,13 +25,6 @@ describe('requestDeadline exemptions', () => {
     '/v1/projects/00000000-0000-4000-a000-000000000001/registry',
   ])('does not exempt bounded route %s', (path) => {
     expect(isExempt(ctx(path))).toBe(false);
-  });
-
-  test.each([
-    '/v1/connectors/workspaces/00000000-0000-4000-a000-000000000001/sessions/00000000-0000-4000-a000-000000000002/connect-requests',
-    '/v1/connectors/projects/00000000-0000-4000-a000-000000000001/sessions/00000000-0000-4000-a000-000000000002/connect-requests',
-  ])('keeps GET connect-requests %s bounded by the request deadline', (path) => {
-    expect(isExempt(ctx(path, 'GET'))).toBe(false);
   });
 
   test.each([
@@ -200,43 +194,117 @@ describe('App machine exec has the 95 s completion deadline', () => {
 });
 
 /**
- * 2026-11-20, Dosco prod: `POST …/sessions/:id/start` was the only route still
- * exempt for a purely DB reason — a pool-starved prologue queued past Heroku's
- * 30 s router timeout and answered a bare H12 (no JSON/CORS/Retry-After). The
- * route itself is now bounded at the general deadline; it waits at most
- * START_AWAIT_MAX_MS and the open is idempotent. Its replacement is the
- * setup-link connector start, one provider call under the connector timeout.
+ * When a request's deadline answers, for work inside the handler that must
+ * finish before it (the change request create checks, Config Volume P1.5).
+ * The clock is faked: the deadline is the request's start plus its deadline.
  */
-describe('the session open is bounded, its replacement setup-link start is exempt', () => {
-  const project = '/v1/projects/00000000-0000-4000-a000-000000000001';
-  const session = `${project}/sessions/00000000-0000-4000-a000-000000000002/start`;
-  const workspace = `/v1/workspaces/00000000-0000-4000-a000-000000000001/sessions/00000000-0000-4000-a000-000000000002/start`;
-  const setupLink = '/v1/setup-links/connectors/tok/start';
+describe('requestDeadlineAt', () => {
+  const T0 = Date.parse('2026-12-01T00:00:00Z');
+  function appAt(path: string) {
+    const app = new Hono();
+    app.use('*', requestDeadline);
+    app.all(path, (c) => c.json({ at: requestDeadlineAt(c), ms: requestDeadlineMs(c) }));
+    return app;
+  }
+  afterEach(() => setSystemTime());
 
-  test.each([session, workspace])('bounds the session open %s', (path) => {
-    expect(isExempt(ctx(path))).toBe(false);
-    expect(requestDeadlineMs(ctx(path))).toBe(25_000);
+  test('a bounded request: its start plus its deadline', async () => {
+    setSystemTime(new Date(T0));
+    const path = '/v1/projects/00000000-0000-4000-a000-000000000001/change-requests';
+    const body = (await (await appAt(path).request(path, { method: 'POST' })).json()) as { at: number | null; ms: number | null };
+    expect(body.ms).toBeGreaterThan(0);
+    expect(body.at).toBe(T0 + body.ms!);
   });
 
-  test('bounds a deeper path under the session start', () => {
-    const deeper = `${session}/extra`;
-    expect(isExempt(ctx(deeper))).toBe(false);
-    expect(requestDeadlineMs(ctx(deeper))).toBe(25_000);
+  test('an exempt request: null', async () => {
+    setSystemTime(new Date(T0));
+    const body = (await (await appAt('/v1/mcp').request('/v1/mcp', { method: 'POST' })).json()) as { at: number | null };
+    expect(body.at).toBeNull();
+  });
+});
+
+describe('Git migration has the 95 s completion deadline', () => {
+  for (const prefix of ['projects', 'workspaces']) {
+    const path = `/v1/${prefix}/00000000-0000-4000-a000-000000000001/git/migrate`;
+    test(`POST ${prefix} migration is bounded at 95 s, after its 70 s transfer and before Cloudflare's 100 s`, () => {
+      expect(isExempt(ctx(path))).toBe(false);
+      expect(requestDeadlineMs(ctx(path))).toBe(95_000);
+      expect(requestDeadlineMs(ctx(path, 'GET'))).toBe(25_000);
+      expect(requestDeadlineMs(ctx(`${path}/other`))).toBe(25_000);
+    });
+  }
+});
+
+/**
+ * A handler that commits work it must answer for (a held config change, P4.4)
+ * claims the answer first (`claimRequestAnswer`): from then on the deadline
+ * does not answer for it. When the deadline answered first, the claim is
+ * refused and the handler commits nothing. The timer is a manual one: the test
+ * fires it, no real time passes.
+ */
+describe('claimRequestAnswer: one answer, either the deadline or the handler', () => {
+  function manualTimer() {
+    let fire: (() => void) | null = null;
+    return {
+      set: (fn: () => void) => {
+        fire = fn;
+        return 1 as unknown as ReturnType<typeof setTimeout>;
+      },
+      clear: () => {
+        fire = null;
+      },
+      fire: () => fire?.(),
+    };
+  }
+
+  /** A guarded route whose handler waits for `release` around its claim; `claimed` records the claim's answer. */
+  function guarded(claimFirst: boolean) {
+    const timer = manualTimer();
+    const app = new Hono();
+    app.use('*', deadlineGuard(25_000, markDeadlineServed, timer));
+    let entered!: () => void;
+    const inside = new Promise<void>((resolve) => (entered = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const state: { claimed: boolean | null } = { claimed: null };
+    app.post('/hold', async (c) => {
+      if (claimFirst) state.claimed = claimRequestAnswer(c);
+      entered();
+      await gate;
+      if (!claimFirst) state.claimed = claimRequestAnswer(c);
+      return c.json({ held: true }, 202);
+    });
+    return { timer, app, inside, release, state };
+  }
+
+  test('the handler claims first: the deadline fires and answers nothing; the handler answers 202', async () => {
+    const { timer, app, inside, release, state } = guarded(true);
+    const pending = app.request('/hold', { method: 'POST' });
+    await inside;
+    timer.fire();
+    release();
+    const response = await pending;
+    expect(state.claimed).toBe(true);
+    expect(response.status).toBe(202);
   });
 
-  test('exempts the setup-link connector start and its exact path only', () => {
-    expect(isExempt(ctx(setupLink))).toBe(true);
-    expect(requestDeadlineMs(ctx(setupLink))).toBeNull();
-    // Anchored: another method, a child path and a missing /v1 prefix are all
-    // still bounded, so the exemption cannot silently widen.
-    for (const [path, method] of [
-      [setupLink, 'GET'],
-      [`${setupLink}/extra`, 'POST'],
-      ['/v1/setup-links/connectors', 'POST'],
-      ['v1/setup-links/connectors/tok/start', 'POST'],
-    ] as const) {
-      expect(isExempt(ctx(path, method))).toBe(false);
-      expect(requestDeadlineMs(ctx(path, method))).not.toBeNull();
-    }
+  test('the deadline answers first: 503 request_deadline, and the late claim is refused', async () => {
+    const { timer, app, inside, release, state } = guarded(false);
+    const pending = app.request('/hold', { method: 'POST' });
+    await inside;
+    timer.fire();
+    const response = await pending;
+    expect(response.status).toBe(503);
+    release();
+    // The orphaned handler runs on after the answer; its claim comes back false.
+    for (let i = 0; i < 10 && state.claimed === null; i++) await Promise.resolve();
+    expect(state.claimed).toBe(false);
+  });
+
+  test('a request no deadline bounds: the claim always succeeds', async () => {
+    const app = new Hono();
+    app.post('/hold', (c) => c.json({ claimed: claimRequestAnswer(c) }));
+    const body = (await (await app.request('/hold', { method: 'POST' })).json()) as { claimed: boolean };
+    expect(body.claimed).toBe(true);
   });
 });

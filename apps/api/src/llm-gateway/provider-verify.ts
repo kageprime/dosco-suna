@@ -32,6 +32,7 @@ import { fetchPlatinumModels, PlatinumModelsError } from './models/managed-model
 import { resolveCatalogUpstream } from './models/provider-registry';
 import { assertGatewayBudget, GatewayBudgetExceededError } from './hooks';
 import { ANTIGRAVITY_MODELS } from '@kortix/api-contract';
+import { releaseBudgetReservation } from './budgets';
 import { recordAccountKeyVerification } from '../secrets/account-resource';
 
 export type ProviderVerifyStatus = 'verified' | 'invalid' | 'unknown' | 'not_connected';
@@ -280,7 +281,8 @@ export async function verifyAndRecordAccountKey(
   deps: {
     verify?: typeof verifyAccountKey;
     record?: typeof recordAccountKeyVerification;
-    budget?: (principal: AuthedPrincipal) => Promise<void>;
+    budget?: (principal: AuthedPrincipal) => Promise<string | undefined>;
+    release?: typeof releaseBudgetReservation;
     now?: () => Date;
   } = {},
 ): Promise<KeyVerification | null> {
@@ -288,14 +290,18 @@ export async function verifyAndRecordAccountKey(
   if (resolveCatalogUpstream(row.providerId)?.envVar !== row.name) return null;
   const principal: AuthedPrincipal = { userId, accountId: row.accountId, projectId: row.projectId };
   let result: { status: StoredKeyStatus; message: string };
+  let budgetReservationId: string | undefined;
   try {
-    await (deps.budget ?? assertGatewayBudget)(principal);
+    budgetReservationId = await (deps.budget ?? assertGatewayBudget)(principal);
     result = await (deps.verify ?? verifyAccountKey)(principal, { secretId: row.secretId, providerId: row.providerId });
   } catch (err) {
     result = {
       status: 'unknown',
       message: err instanceof GatewayBudgetExceededError ? `Not checked: ${err.message}` : "Couldn't verify the key.",
     };
+  } finally {
+    // The check records no usage, so nothing else releases its admission.
+    if (budgetReservationId) (deps.release ?? releaseBudgetReservation)(row.projectId, userId, null, budgetReservationId);
   }
   const verification = { ...result, checkedAt: (deps.now ?? (() => new Date()))() };
   await (deps.record ?? recordAccountKeyVerification)(row.secretId, row.accountId, verification);

@@ -33,7 +33,7 @@ import { runGit, runProcess, scratchDir, treeObjects } from './release-tree-git'
  */
 export const MAX_CONFIG_ARCHIVE_BYTES = 32 * 1024 * 1024;
 /** Bound on the uncompressed tar, so a huge repository cannot exhaust memory before the cap trips. The daemon's `MAX_EXTRACTED_BYTES` must match. */
-const MAX_CONFIG_TAR_BYTES = 128 * 1024 * 1024;
+export const MAX_CONFIG_TAR_BYTES = 128 * 1024 * 1024;
 
 export const HEX40 = /^[0-9a-f]{40}$/;
 
@@ -73,6 +73,22 @@ export class ConfigArchiveTooLargeError extends Error {
   ) {
     super(`config archive exceeds ${limit} bytes`);
     this.name = 'ConfigArchiveTooLargeError';
+  }
+}
+
+/**
+ * A file-list build ran past its wall-time bound (`ListBudget.pace`). A
+ * `ConfigArchiveTooLargeError`, so a git build answers it as before ("too
+ * large"; the tree thread carries it across as itself, `tree-protocol.ts`).
+ * A build from a config volume version runs on the API event loop, where a
+ * slow loop can trip it: there it is a busy build, asked again, and never
+ * remembered as over the cap (P3.6).
+ */
+export class ConfigListTimeoutError extends ConfigArchiveTooLargeError {
+  constructor() {
+    super(MAX_CONFIG_TAR_BYTES);
+    this.message = `the config file list ran past its ${MAX_LIST_MILLIS} ms time bound`;
+    this.name = 'ConfigListTimeoutError';
   }
 }
 
@@ -226,10 +242,10 @@ function pacer(): (units: number) => Promise<void> {
 }
 
 const ARCHIVE_IDENTITY = {
-  GIT_AUTHOR_NAME: 'Dosco config release',
+  GIT_AUTHOR_NAME: 'Kortix config release',
   GIT_AUTHOR_EMAIL: 'config-release@kortix.invalid',
   GIT_AUTHOR_DATE: '@0 +0000',
-  GIT_COMMITTER_NAME: 'Dosco config release',
+  GIT_COMMITTER_NAME: 'Kortix config release',
   GIT_COMMITTER_EMAIL: 'config-release@kortix.invalid',
   GIT_COMMITTER_DATE: '@0 +0000',
 };
@@ -314,7 +330,7 @@ export interface ReleaseTreeSource {
 }
 
 /** OpenCode config files of a retired project layout. A release never ships one. */
-const LEFTOVER_OPENCODE_CONFIGS = ['harnesses/opencode', '.kortix/opencode'].flatMap((dir) =>
+export const LEFTOVER_OPENCODE_CONFIGS = ['harnesses/opencode', '.kortix/opencode'].flatMap((dir) =>
   ['opencode.jsonc', 'opencode.json'].map((name) => `${dir}/${name}`),
 );
 
@@ -380,6 +396,11 @@ async function gitStdin(repo: string, env: Record<string, string>, args: string[
  * limit (`tree-jobs.ts`). It gives its event loop back every
  * `WORK_PER_YIELD` units (`pace`): a call made in the API process itself (a
  * test, a measurement) never stalls it either.
+ *
+ * The wall time counts the build's own work only: time spent waiting in
+ * {@link ListBudget.outside} (a volume build's provider listing and reads)
+ * is left out. A slow provider is not a large tree; the byte and work bounds
+ * still apply to what the reads bring.
  */
 export class ListBudget {
   /** Bytes read from blobs. Every read blob ships, so the tar bound applies. */
@@ -394,8 +415,27 @@ export class ListBudget {
   work = MAX_LIST_WORK;
   /** Folder hops of a `folders` walk: a file a new folder brought in importing yet another folder. */
   folderRounds = MAX_FOLDER_ROUNDS;
-  private readonly startedAt = performance.now();
+  private readonly startedAt: number;
   private sinceYield = 0;
+  /** Waits in `outside` now running, when the first of them started, and the time all ended ones took. */
+  private waiting = 0;
+  private waitStarted = 0;
+  private waited = 0;
+
+  /** `now`: the clock in ms (tests); `performance.now` by default. */
+  constructor(private readonly now: () => number = () => performance.now()) {
+    this.startedAt = now();
+  }
+
+  /** Run `work`, a wait on something outside the build (a provider read); its time does not count to the wall time. Overlapping waits count once. */
+  async outside<T>(work: () => Promise<T>): Promise<T> {
+    if (this.waiting++ === 0) this.waitStarted = this.now();
+    try {
+      return await work();
+    } finally {
+      if (--this.waiting === 0) this.waited += this.now() - this.waitStarted;
+    }
+  }
 
   spend(axis: 'readBytes' | 'parseBytes' | 'downloadBytes' | 'gitCalls' | 'work' | 'folderRounds', amount: number): void {
     this[axis] -= amount;
@@ -414,7 +454,9 @@ export class ListBudget {
     if (this.sinceYield < WORK_PER_YIELD) return;
     this.sinceYield = 0;
     await new Promise<void>((resolveYield) => setImmediate(resolveYield));
-    if (performance.now() - this.startedAt > MAX_LIST_MILLIS) throw new ConfigArchiveTooLargeError(MAX_CONFIG_TAR_BYTES);
+    const now = this.now();
+    const waiting = this.waiting > 0 ? now - this.waitStarted : 0;
+    if (now - this.startedAt - this.waited - waiting > MAX_LIST_MILLIS) throw new ConfigListTimeoutError();
   }
 
   /** `ensureObjects` for `oids`, charged to this build. */
@@ -685,6 +727,11 @@ export function __clearReleaseTreeMemosForTests(): void {
   textReferences.clear();
   oversizedBlobs.clear();
 }
+
+/** Tests: the entries of the shared (git) parse and link memos. */
+export function __releaseTreeMemoSizesForTests(): { imports: number; references: number } {
+  return { imports: parsedImports.size, references: textReferences.size };
+}
 // replica-local: the relative references of a skill text blob; a miss only reads it again.
 const textReferences = new Map<string, string[]>();
 const MAX_PARSED_IMPORTS = 20_000;
@@ -692,6 +739,42 @@ const MAX_PARSED_IMPORTS = 20_000;
 /** Every file of `rootTree`, by path. */
 async function treeFiles(mirror: string, rootTree: string): Promise<Map<string, ConfigReleaseFile>> {
   return new Map((await listConfigFiles(mirror, rootTree)).map((file) => [file[0], file]));
+}
+
+/**
+ * What a one-agent file list reads (`agentReleaseFilesFrom`): the files of one
+ * tree by path, in path order, and the bytes of some of its blobs. Git reads
+ * the mirror (`gitTreeView`); a release built from a config volume version
+ * reads the bytes it already holds (`volume-release.ts`).
+ */
+export interface ReleaseTreeView {
+  files(): Promise<Map<string, ConfigReleaseFile>>;
+  /** The bytes of each blob of `blobs` that is at most `maxBlobBytes`; a missing or larger blob is absent. Charged to `budget`. */
+  read(blobs: readonly string[], maxBlobBytes: number, budget: ListBudget): Promise<Map<string, Buffer>>;
+  /**
+   * The view's own parse and link memos, by blob, each bounded at
+   * `MAX_PARSED_IMPORTS`. Absent: the shared ones, whose keys are git blob ids.
+   * A view whose blob keys are not content ids across trees (a config volume
+   * version) passes its own, so its keys never evict a git entry.
+   */
+  memo?: ReleaseTreeMemo;
+}
+
+/** The parse (`imports`, by import key) and link (`references`, by blob) memos of a {@link ReleaseTreeView}. */
+export interface ReleaseTreeMemo {
+  imports: Map<string, string[]>;
+  references: Map<string, string[]>;
+}
+
+/** The tree `rootTree` of the mirror: its listing, and blobs downloaded and read in batches (`readBlobs`). */
+function gitTreeView(mirror: string, rootTree: string): ReleaseTreeView {
+  return {
+    files: () => treeFiles(mirror, rootTree),
+    read: async (blobs, maxBlobBytes, budget) => {
+      await budget.download(mirror, blobs);
+      return readBlobs(mirror, blobs, maxBlobBytes, budget);
+    },
+  };
 }
 
 /**
@@ -703,7 +786,7 @@ async function treeFiles(mirror: string, rootTree: string): Promise<Map<string, 
  * `MAX_PARSED_BLOB_BYTES` ships but is not parsed.
  */
 async function importClosure(
-  mirror: string,
+  view: ReleaseTreeView,
   tree: ReadonlyMap<string, ConfigReleaseFile>,
   modules: readonly string[],
   found: Map<string, ConfigReleaseFile>,
@@ -715,10 +798,12 @@ async function importClosure(
   while (queue.length > 0) {
     const round: ConfigReleaseFile[] = [];
     for (const path of queue) {
-    const file = tree.get(path);
-    if (!file || found.has(path)) continue;
-    found.set(path, file);
-
+      budget.spend('work', path.length);
+      await budget.pace();
+      const file = tree.get(path);
+      if (!file || found.has(path)) continue;
+      found.set(path, file);
+      added.push(file);
       if (file[1] !== '120000' && !path.endsWith('.json')) round.push(file);
     }
     queue = [];
@@ -729,31 +814,46 @@ async function importClosure(
       budget.spend('work', path.length + blob.length);
       await budget.pace();
       const key = importKey(blob, path);
-      const hit = parsedImports.get(key);
+      const hit = (view.memo?.imports ?? parsedImports).get(key);
       if (hit) known.set(key, hit);
       else unparsed.add(blob);
     }
-    await budget.download(mirror, [...unparsed]);
-    const sources = await readBlobs(mirror, [...unparsed], MAX_PARSED_BLOB_BYTES, budget);
+    const sources = await view.read([...unparsed], MAX_PARSED_BLOB_BYTES, budget);
     for (const [path, , blob] of round) {
-      const source = await runGitCapture(['cat-file', 'blob', blob], mirror);
-    const loader = path.endsWith('.tsx') ? 'tsx' : path.endsWith('.jsx') ? 'jsx' : /\.[cm]?ts$/.test(path) ? 'ts' : 'js';
-    let imports: Array<{ path: string }> = [];
-    try {
-      imports = new Bun.Transpiler({ loader }).scanImports(source.stdout);
-    } catch {
-      // A syntax error: the box reports it when it imports the module.
-
+      const key = importKey(blob, path);
+      let imports = known.get(key);
+      if (!imports) {
+        const source = sources.get(blob);
+        imports = [];
+        if (source) {
+          budget.spend('parseBytes', source.length);
+          // A parse is synchronous work: its bytes and a fixed cost per module count toward the
+          // next return to the event loop, so many tiny modules pay as much as one large one.
+          budget.spend('work', source.length + PARSE_OVERHEAD_UNITS);
+          try {
+            imports = transpilerFor(loaderOf(path)).scanImports(source.toString('utf8')).map((entry) => entry.path);
+          } catch {
+            // A syntax error: the box reports it when it imports the module.
+          }
+          bumpBounded(view.memo?.imports ?? parsedImports, key, imports, MAX_PARSED_IMPORTS);
+          known.set(key, imports);
+          await budget.pace();
+        }
+      }
+      for (const specifier of imports) {
+        budget.spend('work', 1);
+        if (!specifier.startsWith('./') && !specifier.startsWith('../')) continue;
+        if (specifier.length > MAX_SPECIFIER_CHARS) continue;
+        // A join, a normalize and IMPORT_SUFFIXES.length * 2 + 1 candidate strings and lookups.
+        budget.spend('work', (path.length + specifier.length) * (IMPORT_SUFFIXES.length * 2 + 3));
+        await budget.pace();
+        const base = posix.normalize(posix.join(posix.dirname(path), specifier));
+        // `./x.js` names `x.ts` in TypeScript, and Bun resolves it so.
+        const candidates = [...IMPORT_SUFFIXES.map((suffix) => base + suffix), base.replace(/js$/, 'ts'), ...IMPORT_SUFFIXES.slice(1).map((suffix) => `${base}/index${suffix}`)];
+        const target = candidates.find((candidate) => tree.has(candidate));
+        if (target && !found.has(target)) queue.push(target);
+      }
     }
-    for (const { path: specifier } of imports) {
-      if (!specifier.startsWith('./') && !specifier.startsWith('../')) continue;
-      const base = posix.normalize(posix.join(posix.dirname(path), specifier));
-      // `./x.js` names `x.ts` in TypeScript, and Bun resolves it so.
-      const candidates = [...IMPORT_SUFFIXES.map((suffix) => base + suffix), base.replace(/js$/, 'ts'), ...IMPORT_SUFFIXES.slice(1).map((suffix) => `${base}/index${suffix}`)];
-      const target = candidates.find((candidate) => tree.has(candidate));
-      if (target) queue.push(target);
-    }
-  }
   }
   return added;
 }
@@ -927,7 +1027,12 @@ const MAX_FOLDER_ROUNDS = 64;
  * `ConfigArchiveTooLargeError`.
  */
 export async function agentReleaseFiles(mirror: string, rootTree: string, input: AgentFileListInput, budget = new ListBudget()): Promise<ConfigReleaseFile[]> {
-  const tree = await treeFiles(mirror, rootTree);
+  return agentReleaseFilesFrom(gitTreeView(mirror, rootTree), input, budget);
+}
+
+/** {@link agentReleaseFiles} over any {@link ReleaseTreeView}. */
+export async function agentReleaseFilesFrom(view: ReleaseTreeView, input: AgentFileListInput, budget = new ListBudget()): Promise<ConfigReleaseFile[]> {
+  const tree = await view.files();
   // `listConfigFiles` sorts by path: every file under a folder is one range of `paths`.
   const paths = [...tree.keys()];
   /** Every file under `folder`, in path order. Each visit compares `folder.length` characters and pays for them. */
@@ -1002,20 +1107,19 @@ export async function agentReleaseFiles(mirror: string, rootTree: string, input:
   for (const [, , blob] of texts) {
     budget.spend('work', blob.length);
     await budget.pace();
-    const hit = textReferences.get(blob);
+    const hit = (view.memo?.references ?? textReferences).get(blob);
     if (hit) links.set(blob, hit);
   }
   const unread = [...new Set(texts.map(([, , blob]) => blob).filter((blob) => !links.has(blob)))];
   if (unread.length > 0) {
-    await budget.download(mirror, unread);
-    const read = await readBlobs(mirror, unread, MAX_SCANNED_TEXT_BYTES, budget);
+    const read = await view.read(unread, MAX_SCANNED_TEXT_BYTES, budget);
     // A blob over the bound links nothing; one that did not arrive is asked again next time.
     for (const blob of unread) {
       const bytes = read.get(blob);
       if (!bytes) continue;
       budget.spend('work', bytes.length);
       const references = relativeReferences(bytes.toString('utf8'));
-      bumpBounded(textReferences, blob, references, MAX_PARSED_IMPORTS);
+      bumpBounded(view.memo?.references ?? textReferences, blob, references, MAX_PARSED_IMPORTS);
       links.set(blob, references);
       await budget.pace();
     }
@@ -1034,7 +1138,7 @@ export async function agentReleaseFiles(mirror: string, rootTree: string, input:
   }
 
   const tools = new Map<string, ConfigReleaseFile>();
-  let added = await importClosure(mirror, tree, input.toolModules, tools, budget);
+  let added = await importClosure(view, tree, input.toolModules, tools, budget);
   if (input.scope === 'folders') {
     // A worklist: each folder is taken once, and only the code files it adds are parsed.
     const folders = new Set<string>();
@@ -1051,7 +1155,7 @@ export async function agentReleaseFiles(mirror: string, rootTree: string, input:
           if (CODE_FILE.test(candidate) && !tools.has(candidate)) code.push(candidate);
         });
       }
-      added = await importClosure(mirror, tree, code, tools, budget);
+      added = await importClosure(view, tree, code, tools, budget);
     }
     for (const folder of folders) await underFolder(folder);
     // Every folder from a tool file up to the root, built prefix by prefix and paid by its length.

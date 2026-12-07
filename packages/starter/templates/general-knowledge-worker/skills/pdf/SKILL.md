@@ -12,6 +12,10 @@ Apply root `AGENTS.md` section **Deeper, not bigger. This is the most important 
 
 `pypdf`, `pdfplumber`, `pymupdf`, `pdf2image`, `pypdfium2`, `pytesseract`, `reportlab`, and `pillow` are pre-installed. Run Python files with `python3 script.py`. Use `uv run --with <package> script.py` only for a package that is not pre-installed.
 
+Publish a finished PDF to the Library so people open it in Kortix and download
+it with one click: `kortix artifacts publish report.pdf --title "Q3 report"`.
+Load `kortix-artifacts` for sharing and naming.
+
 ## Quick Start
 
 ```python

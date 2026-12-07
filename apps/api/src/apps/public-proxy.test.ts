@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 
 process.env.INTERNAL_KORTIX_ENV = 'dev';
-process.env.KORTIX_APPS_BASE_DOMAIN = 'apps.dosco.live';
+process.env.KORTIX_APPS_BASE_DOMAIN = 'apps.kortix.com';
 process.env.KORTIX_APPS_ALLOW_LOCAL_EDGE = 'true';
 
 const {
   appPublicUnavailableResponse,
   appPublicResponseHeaders,
   appPublicStatusResponse,
+  kortixPageOnOwnDomain,
   appColdStartUpstreamResponse,
-  appProviderStoppedResponse,
   appRuntimeNeedsWake,
   appEdgeSignature,
   appUpstreamHeaders,
@@ -19,14 +19,10 @@ const {
   verifyAppEdgeRequest,
 } = await import('./public-proxy');
 const { createAppAccessToken } = await import('./access');
+const { appFrameAncestors } = await import('./public-proxy-status');
 const { config } = await import('../config');
 
 describe('Apps public edge', () => {
-  test('recognises a dead Daytona runtime by its 400 shape', () => {
-    expect(appProviderStoppedResponse('daytona', 400, 'no IP address found')).toBe(true);
-    expect(appProviderStoppedResponse('daytona', 502, 'port is not open')).toBe(false);
-  });
-
   const projectApp = {
     appId: '11111111-1111-4111-8111-111111111111',
     accountId: '99999999-9999-4999-8999-999999999999',
@@ -39,11 +35,11 @@ describe('Apps public edge', () => {
     updatedAt: new Date('2026-08-16T19:00:00.000Z'),
   };
   const apiRequest = (headers: Record<string, string> = {}) =>
-    new Request('https://dev-project-cccccccccccccccc.apps.dosco.live/api/things', { headers });
+    new Request('https://dev-project-cccccccccccccccc.apps.kortix.com/api/things', { headers });
 
-  test('a bearer that is not a Dosco credential still gets the challenge', async () => {
+  test('a bearer that is not a Kortix credential still gets the challenge', async () => {
     // The header must not become a way to be SOMEBODY. Anything that is not a
-    // recognised Dosco credential resolves to no identity, and no identity is
+    // recognised Kortix credential resolves to no identity, and no identity is
     // refused exactly as before — this path adds a way to PRESENT an identity,
     // never a way to skip one.
     const cases: Record<string, string>[] = [
@@ -51,13 +47,13 @@ describe('Apps public edge', () => {
       { authorization: 'Bearer not-a-kortix-token' },
       { authorization: 'Bearer ' },
       { authorization: 'Basic a29ydGl4OnNlY3JldA==' },
-      // The App's own write key is not a Dosco credential either.
+      // The App's own write key is not a Kortix credential either.
       { authorization: 'Bearer e09d1f2a3b4c5d6e7f8090a1b2c3d4e5' },
     ];
     for (const headers of cases) {
       const denied = await authorizeAppRequest(
         apiRequest(headers),
-        new URL('https://dev-project-cccccccccccccccc.apps.dosco.live/api/things'),
+        new URL('https://dev-project-cccccccccccccccc.apps.kortix.com/api/things'),
         projectApp,
         async () => true,
       );
@@ -81,7 +77,7 @@ describe('Apps public edge', () => {
     const withCookie = (allowed: boolean) =>
       authorizeAppRequest(
         apiRequest({ cookie: `__Host-kortix_app_access=${cookieToken}` }),
-        new URL('https://dev-project-cccccccccccccccc.apps.dosco.live/api/things'),
+        new URL('https://dev-project-cccccccccccccccc.apps.kortix.com/api/things'),
         projectApp,
         async () => allowed,
       );
@@ -89,13 +85,13 @@ describe('Apps public edge', () => {
     expect((await withCookie(false))?.status).toBe(401);
   });
 
-  test('password mode is not openable with a Dosco credential', async () => {
+  test('password mode is not openable with a Kortix credential', async () => {
     // There the secret IS the password. A project member holding a PAT must
     // still enter it, or "password-protected" would mean something else to
     // every teammate than it does to the person who set it.
     const denied = await authorizeAppRequest(
       apiRequest({ authorization: 'Bearer kortix_pat_whatever' }),
-      new URL('https://dev-project-cccccccccccccccc.apps.dosco.live/api/things'),
+      new URL('https://dev-project-cccccccccccccccc.apps.kortix.com/api/things'),
       { ...projectApp, accessMode: 'password', accessPasswordHash: 'argon2id$fake' },
       async () => true,
     );
@@ -103,7 +99,7 @@ describe('Apps public edge', () => {
   });
 
   test('public Apps bypass browser authentication', async () => {
-    const request = new Request('https://dev-public-aaaaaaaaaaaaaaaa.apps.dosco.live/asset.js');
+    const request = new Request('https://dev-public-aaaaaaaaaaaaaaaa.apps.kortix.com/asset.js');
     const response = await authorizeAppRequest(request, new URL(request.url), {
       appId: '11111111-1111-4111-8111-111111111111',
       accountId: '99999999-9999-4999-8999-999999999999',
@@ -119,7 +115,32 @@ describe('Apps public edge', () => {
     expect(response).toBeNull();
   });
 
-  test('requires Dosco access by default and exchanges a scoped link into a host-only cookie', async () => {
+  test('the access-link bounce only ever names a path on the App', async () => {
+    const app = {
+      appId: '11111111-1111-4111-8111-111111111111',
+      accountId: '99999999-9999-4999-8999-999999999999',
+      projectId: '22222222-2222-4222-8222-222222222222',
+      name: 'Private App',
+      accessMode: 'private',
+      accessPasswordHash: null,
+      accessRevision: 7,
+      createdBy: '33333333-3333-4333-8333-333333333333',
+      updatedAt: new Date('2026-08-07T19:00:00.000Z'),
+    };
+    const token = createAppAccessToken({
+      appId: app.appId,
+      kind: 'kortix',
+      userId: app.createdBy,
+      revision: app.accessRevision,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const url = new URL(`https://dev-private-aaaaaaaaaaaaaaaa.apps.kortix.com//evil.example/x?__kortix_access=${token}`);
+    const exchanged = await authorizeAppRequest(new Request(url), url, app, async () => true);
+    expect(exchanged?.status).toBe(303);
+    expect(exchanged?.headers.get('location')).toBe('/');
+  });
+
+  test('requires Kortix access by default and exchanges a scoped link into a host-only cookie', async () => {
     const app = {
       appId: '11111111-1111-4111-8111-111111111111',
       accountId: '99999999-9999-4999-8999-999999999999',
@@ -132,14 +153,14 @@ describe('Apps public edge', () => {
       updatedAt: new Date('2026-08-07T19:00:00.000Z'),
     };
     const denied = await authorizeAppRequest(
-      new Request('https://dev-private-aaaaaaaaaaaaaaaa.apps.dosco.live/', {
+      new Request('https://dev-private-aaaaaaaaaaaaaaaa.apps.kortix.com/', {
         headers: { accept: 'text/html' },
       }),
-      new URL('https://dev-private-aaaaaaaaaaaaaaaa.apps.dosco.live/'),
+      new URL('https://dev-private-aaaaaaaaaaaaaaaa.apps.kortix.com/'),
       app,
     );
     expect(denied?.status).toBe(401);
-    expect(await denied?.text()).toContain('Continue with Dosco');
+    expect(await denied?.text()).toContain('Continue with Kortix');
 
     const token = createAppAccessToken({
       appId: app.appId,
@@ -148,7 +169,7 @@ describe('Apps public edge', () => {
       revision: app.accessRevision,
       expiresAt: new Date(Date.now() + 60_000),
     });
-    const url = new URL(`https://dev-private-aaaaaaaaaaaaaaaa.apps.dosco.live/path?__kortix_access=${token}`);
+    const url = new URL(`https://dev-private-aaaaaaaaaaaaaaaa.apps.kortix.com/path?__kortix_access=${token}`);
     const exchanged = await authorizeAppRequest(new Request(url), url, app, async () => true);
     expect(exchanged?.status).toBe(303);
     expect(exchanged?.headers.get('location')).toBe('/path');
@@ -157,20 +178,20 @@ describe('Apps public edge', () => {
 
     const cookie = exchanged!.headers.get('set-cookie')!.split(';', 1)[0]!;
     const asset = await authorizeAppRequest(
-      new Request('https://dev-private-aaaaaaaaaaaaaaaa.apps.dosco.live/assets/app.js', {
+      new Request('https://dev-private-aaaaaaaaaaaaaaaa.apps.kortix.com/assets/app.js', {
         headers: { cookie },
       }),
-      new URL('https://dev-private-aaaaaaaaaaaaaaaa.apps.dosco.live/assets/app.js'),
+      new URL('https://dev-private-aaaaaaaaaaaaaaaa.apps.kortix.com/assets/app.js'),
       { ...app, updatedAt: new Date('2026-08-07T19:01:00.000Z') },
       async () => true,
     );
     expect(asset).toBeNull();
 
     const revoked = await authorizeAppRequest(
-      new Request('https://dev-private-aaaaaaaaaaaaaaaa.apps.dosco.live/assets/app.js', {
+      new Request('https://dev-private-aaaaaaaaaaaaaaaa.apps.kortix.com/assets/app.js', {
         headers: { cookie },
       }),
-      new URL('https://dev-private-aaaaaaaaaaaaaaaa.apps.dosco.live/assets/app.js'),
+      new URL('https://dev-private-aaaaaaaaaaaaaaaa.apps.kortix.com/assets/app.js'),
       { ...app, accessRevision: 8 },
       async () => true,
     );
@@ -212,7 +233,7 @@ describe('Apps public edge', () => {
 
   test('preserves the requested deep path through the password form', async () => {
     const request = new Request(
-      'https://dev-password-aaaaaaaaaaaaaaaa.apps.dosco.live/reports/weekly?team=core',
+      'https://dev-password-aaaaaaaaaaaaaaaa.apps.kortix.com/reports/weekly?team=core',
       { headers: { accept: 'text/html' } },
     );
     const response = await authorizeAppRequest(request, new URL(request.url), {
@@ -235,7 +256,7 @@ describe('Apps public edge', () => {
 
   test('verifies an App password and never stores it in the browser cookie', async () => {
     const password = 'correct-horse-battery-staple';
-    const request = new Request('https://dev-password-aaaaaaaaaaaaaaaa.apps.dosco.live/_kortix/access/password', {
+    const request = new Request('https://dev-password-aaaaaaaaaaaaaaaa.apps.kortix.com/_kortix/access/password', {
       method: 'POST',
       headers: { accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ password, return_to: '/dashboard' }),
@@ -258,7 +279,7 @@ describe('Apps public edge', () => {
 
   test('rejects an incorrect App password without setting a cookie', async () => {
     const password = 'correct-horse-battery-staple';
-    const request = new Request('https://dev-password-aaaaaaaaaaaaaaaa.apps.dosco.live/_kortix/access/password', {
+    const request = new Request('https://dev-password-aaaaaaaaaaaaaaaa.apps.kortix.com/_kortix/access/password', {
       method: 'POST',
       headers: { accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ password: 'incorrect-password', return_to: '/reports' }),
@@ -281,7 +302,7 @@ describe('Apps public edge', () => {
     expect(html).toContain('The password is incorrect.');
     expect(html).toContain('name="return_to" value="/reports"');
   });
-  test('revalidates a running row after its Dosco idle deadline passes', () => {
+  test('revalidates a running row after its Kortix idle deadline passes', () => {
     const now = new Date('2026-08-07T10:30:00.000Z');
     expect(appRuntimeNeedsWake({
       status: 'running',
@@ -308,21 +329,21 @@ describe('Apps public edge', () => {
     // sets up) nothing verifies a signature, so trusting the header would let
     // anyone who can reach the public API origin name any App and be proxied
     // into it, past that App's access policy. Only the real Host header counts.
-    const spoofed = 'dev-victim-bbbbbbbbbbbbbbbb.apps.dosco.live';
-    const request = new Request('https://api.dosco.live/secret', {
+    const spoofed = 'dev-victim-bbbbbbbbbbbbbbbb.apps.kortix.com';
+    const request = new Request('https://api.kortix.com/secret', {
       headers: { 'x-kortix-app-host': spoofed },
     });
     const url = new URL(request.url);
 
     process.env.KORTIX_APPS_ALLOW_DIRECT_EDGE = 'true';
     try {
-      // api.dosco.live is not an App hostname, so the request is not an App
+      // api.kortix.com is not an App hostname, so the request is not an App
       // request at all — it falls through to the ordinary API.
       expect(resolveAppRequest(request, url)).toBeNull();
 
       // A real App hostname still resolves, from the Host header alone.
       const direct = new Request(`https://${spoofed}/`, {
-        headers: { 'x-kortix-app-host': 'dev-other-cccccccccccccccc.apps.dosco.live' },
+        headers: { 'x-kortix-app-host': 'dev-other-cccccccccccccccc.apps.kortix.com' },
       });
       expect(resolveAppRequest(direct, new URL(direct.url))).toEqual({
         routeKey: 'bbbbbbbbbbbbbbbb',
@@ -348,16 +369,16 @@ describe('Apps public edge', () => {
     expect(resolveAppHost('aaaaaaaaaaaaaaaa.apps.localhost')).toEqual({
       routeKey: 'aaaaaaaaaaaaaaaa', local: true, service: 'http',
     });
-    expect(resolveAppHost('dev-hello-world-aaaaaaaaaaaaaaaa.apps.dosco.live')).toEqual({
+    expect(resolveAppHost('dev-hello-world-aaaaaaaaaaaaaaaa.apps.kortix.com')).toEqual({
       routeKey: 'aaaaaaaaaaaaaaaa', local: false, service: 'http',
     });
-    expect(resolveAppHost('prod-hello-aaaaaaaaaaaaaaaa.apps.dosco.live')).toBeNull();
+    expect(resolveAppHost('prod-hello-aaaaaaaaaaaaaaaa.apps.kortix.com')).toBeNull();
     expect(resolveAppHost('anything.example.com')).toBeNull();
   });
 
   test('accepts a valid edge signature and rejects header or path substitution', () => {
     const timestamp = String(Date.now());
-    const host = 'dev-hello-aaaaaaaaaaaaaaaa.apps.dosco.live';
+    const host = 'dev-hello-aaaaaaaaaaaaaaaa.apps.kortix.com';
     const secret = 'edge-secret-at-least-sixteen';
     process.env.KORTIX_APPS_EDGE_SECRET = secret;
     const signature = appEdgeSignature(timestamp, host, 'POST', '/api/items?q=1', secret);
@@ -375,11 +396,11 @@ describe('Apps public edge', () => {
 
   test('resolves and verifies the signed public host after the Worker forwards to the API host', () => {
     const timestamp = String(Date.now());
-    const publicHost = 'dev-hello-aaaaaaaaaaaaaaaa.apps.dosco.live';
+    const publicHost = 'dev-hello-aaaaaaaaaaaaaaaa.apps.kortix.com';
     const secret = 'edge-secret-at-least-sixteen';
     process.env.KORTIX_APPS_EDGE_SECRET = secret;
     const signature = appEdgeSignature(timestamp, publicHost, 'GET', '/assets/app.js?q=1', secret);
-    const request = new Request('https://dev-api.dosco.live/assets/app.js?q=1', {
+    const request = new Request('https://dev-api.kortix.com/assets/app.js?q=1', {
       headers: {
         'x-kortix-app-host': publicHost,
         'x-kortix-app-timestamp': timestamp,
@@ -405,7 +426,7 @@ describe('Apps public edge', () => {
   test('an unsigned claim of a local App host is not an App request', () => {
     // Pentest H-3: the local carve-out skips the edge signature, so a claimed
     // `*.apps.localhost` sent to the public API routed into App dispatch unsigned.
-    const request = new Request('https://api.dosco.live/', {
+    const request = new Request('https://api.kortix.com/', {
       headers: { 'x-kortix-app-host': 'aaaaaaaaaaaaaaaa.apps.localhost' },
     });
     expect(resolveAppRequest(request, new URL(request.url))).toBeNull();
@@ -416,7 +437,7 @@ describe('Apps public edge', () => {
     const previousLocal = process.env.KORTIX_APPS_LOCAL;
     try {
       delete process.env.KORTIX_APPS_LOCAL;
-      (config as { KORTIX_URL: string }).KORTIX_URL = 'https://api.dosco.live';
+      (config as { KORTIX_URL: string }).KORTIX_URL = 'https://api.kortix.com';
       const request = new Request('http://aaaaaaaaaaaaaaaa.apps.localhost/');
       expect(verifyAppEdgeRequest(request, new URL(request.url), true)).toBe(false);
     } finally {
@@ -431,10 +452,10 @@ describe('Apps public edge', () => {
   });
 
   test('forces identity encoding because Bun fetch transparently decompresses upstream bodies', () => {
-    const request = new Request('https://dev-app-aaaaaaaaaaaaaaaa.apps.dosco.live/', {
+    const request = new Request('https://dev-app-aaaaaaaaaaaaaaaa.apps.kortix.com/', {
       headers: { 'accept-encoding': 'gzip, br, zstd' },
     });
-    const headers = appUpstreamHeaders(request, {}, 'dev-app-aaaaaaaaaaaaaaaa.apps.dosco.live');
+    const headers = appUpstreamHeaders(request, {}, 'dev-app-aaaaaaaaaaaaaaaa.apps.kortix.com');
 
     expect(headers.get('accept-encoding')).toBe('identity');
   });
@@ -453,7 +474,7 @@ describe('Apps public edge', () => {
 
   test('renders an auto-refreshing boot page instead of unavailable JSON for browser requests', async () => {
     const response = appPublicUnavailableResponse(
-      new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.dosco.live/', {
+      new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.kortix.com/', {
         headers: { accept: 'text/html' },
       }),
       { name: 'Storefront' },
@@ -470,7 +491,7 @@ describe('Apps public edge', () => {
   });
 
   test('converts only a cold-wake ingress 502 into the branded starting response', async () => {
-    const request = new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.dosco.live/', {
+    const request = new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.kortix.com/', {
       headers: { accept: 'text/html' },
     });
 
@@ -491,19 +512,7 @@ describe('Apps public edge', () => {
     expect(appColdStartUpstreamResponse(request, { name: 'Storefront' }, true, 404)).toBeNull();
   });
 
-  test('classifies only Daytona provider-stopped 400 responses as wake signals', () => {
-    expect(appProviderStoppedResponse(
-      'daytona',
-      400,
-      'bad request: failed to resolve container IP: no IP address found. Is the Sandbox started?',
-    )).toBe(true);
-    expect(appProviderStoppedResponse('daytona', 400, 'failed to get runner info')).toBe(true);
-    expect(appProviderStoppedResponse('daytona', 400, 'application validation failed')).toBe(false);
-    expect(appProviderStoppedResponse('platinum', 400, 'no IP address found')).toBe(false);
-    expect(appProviderStoppedResponse('daytona', 502, 'no IP address found')).toBe(false);
-  });
-
-  test('allows Apps to render inside Dosco while preserving the rest of the upstream CSP', () => {
+  test('allows Apps to render inside Kortix while preserving the rest of the upstream CSP', () => {
     const headers = new Headers({
       'x-frame-options': 'DENY',
       'content-security-policy': "default-src 'self'; frame-ancestors 'none'; script-src 'self'",
@@ -513,10 +522,36 @@ describe('Apps public edge', () => {
     const result = appPublicResponseHeaders(headers);
 
     expect(result.get('x-frame-options')).toBeNull();
-    expect(result.get('content-security-policy')).toBe(
-      "default-src 'self'; script-src 'self'; frame-ancestors 'self' https://dosco.live https://*.dosco.live http://localhost:* http://127.0.0.1:*",
-    );
+    expect(result.get('content-security-policy')).toBe(`default-src 'self'; script-src 'self'; ${appFrameAncestors()}`);
     expect(result.get('content-security-policy-report-only')).toBe("img-src 'self'");
+  });
+
+  test("on the owner's own domain, the App's framing policy stands and Kortix adds no framer", () => {
+    const own = appPublicResponseHeaders(new Headers({
+      'x-frame-options': 'DENY',
+      'content-security-policy': "default-src 'self'; frame-ancestors 'none'",
+    }), { ownDomain: true });
+    expect(own.get('x-frame-options')).toBe('DENY');
+    expect(own.get('content-security-policy')).toBe("default-src 'self'; frame-ancestors 'none'");
+    expect(own.get('cloudflare-cdn-cache-control')).toBe('no-store');
+
+    // An App that says nothing about framing can be framed by its own origin only.
+    expect(appPublicResponseHeaders(new Headers({ 'content-security-policy': "img-src 'self'" }), { ownDomain: true })
+      .get('content-security-policy')).toBe("img-src 'self'; frame-ancestors 'self'");
+    expect(appPublicResponseHeaders(new Headers(), { ownDomain: true }).get('content-security-policy')).toBe("frame-ancestors 'self'");
+    // X-Frame-Options alone is a framing policy: it stands, and no CSP is added.
+    const xfo = appPublicResponseHeaders(new Headers({ 'x-frame-options': 'SAMEORIGIN' }), { ownDomain: true });
+    expect(xfo.get('x-frame-options')).toBe('SAMEORIGIN');
+    expect(xfo.get('content-security-policy')).toBeNull();
+  });
+
+  test("a Kortix page on the owner's own domain can be framed by that origin only", async () => {
+    const page = kortixPageOnOwnDomain(appPublicStatusResponse(
+      new Request('https://app.shop.example/', { headers: { accept: 'text/html', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } }),
+      { name: 'Shop' },
+      { status: 'starting' },
+    ));
+    expect(page.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'");
   });
 
   test('strips frame-ancestors from every policy in a comma-separated CSP list', () => {
@@ -527,9 +562,7 @@ describe('Apps public edge', () => {
       'content-security-policy': ", frame-ancestors https://sandbox.example.test; img-src 'self'",
     }));
 
-    expect(result.get('content-security-policy')).toBe(
-      "img-src 'self'; frame-ancestors 'self' https://dosco.live https://*.dosco.live http://localhost:* http://127.0.0.1:*",
-    );
+    expect(result.get('content-security-policy')).toBe(`img-src 'self'; ${appFrameAncestors()}`);
   });
 
   test('an App cannot mark its own response shareable at the edge, and the API origin never caches it', () => {
@@ -546,17 +579,18 @@ describe('Apps public edge', () => {
   test('allows a self-host frontend origin to frame its own App previews', () => {
     const original = config.FRONTEND_URL;
     try {
-      config.FRONTEND_URL = 'https://sampleco.dosco.live';
+      config.FRONTEND_URL = 'https://sampleco.kortix.cloud';
       const result = appPublicResponseHeaders(
         new Headers({ 'content-security-policy': "default-src 'self'; frame-ancestors 'none'" }),
       );
       const csp = result.get('content-security-policy') || '';
-      // The operator's own frontend origin — and a wildcard for its domain — must
-      // appear, or the dashboard preview iframe is blocked on self-host.
-      expect(csp).toContain('https://sampleco.dosco.live');
-      expect(csp).toContain('https://*.dosco.live');
+      // The operator's own frontend origin must appear, or the dashboard
+      // preview iframe is blocked on self-host. Never a wildcard for its
+      // domain: the instance's Apps and previews are served under it.
+      expect(csp).toContain('https://sampleco.kortix.cloud');
+      expect(csp).not.toContain('https://*.kortix.cloud');
       // Managed cloud + localhost stay allowed too.
-      expect(csp).toContain('https://dosco.live');
+      expect(csp).toContain('https://kortix.com');
       expect(csp).toContain('http://localhost:*');
       // Upstream frame-ancestors is stripped, ours wins.
       expect(csp).not.toContain("frame-ancestors 'none'");
@@ -565,14 +599,21 @@ describe('Apps public edge', () => {
     }
   });
 
+  test('only exact Kortix web app origins may frame an App: no tenant App or preview host', () => {
+    const framers = appFrameAncestors();
+    expect(framers).toContain('https://kortix.com');
+    expect(framers).toContain('https://dev.kortix.com');
+    // The only wildcards are local ports.
+    expect(framers.split(' ').filter((source) => source.includes('*'))).toEqual(['http://localhost:*', 'http://127.0.0.1:*']);
+  });
+
   test('does not duplicate localhost when FRONTEND_URL is a dev origin', () => {
     const original = config.FRONTEND_URL;
     try {
       config.FRONTEND_URL = 'http://localhost:3000';
-      const result = appPublicResponseHeaders(new Headers());
-      expect(result.get('content-security-policy')).toBe(
-        "frame-ancestors 'self' https://dosco.live https://*.dosco.live http://localhost:* http://127.0.0.1:*",
-      );
+      const csp = appPublicResponseHeaders(new Headers()).get('content-security-policy') || '';
+      expect(csp.match(/localhost/g)).toHaveLength(1);
+      expect(csp).toContain('http://localhost:*');
     } finally {
       config.FRONTEND_URL = original;
     }
@@ -580,7 +621,7 @@ describe('Apps public edge', () => {
 
   test('renders a branded, auto-refreshing browser page while an App is building', async () => {
     const response = appPublicStatusResponse(
-      new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.dosco.live/', {
+      new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.kortix.com/', {
         headers: { accept: 'text/html' },
       }),
       { name: 'Storefront' },
@@ -599,7 +640,7 @@ describe('Apps public edge', () => {
   test('describes a sleeping App as a machine that wakes, never as serverless', async () => {
     for (const status of ['provisioning', 'starting'] as const) {
       const html = await appPublicStatusResponse(
-        new Request('https://x.apps.dosco.live/', { headers: { accept: 'text/html' } }),
+        new Request('https://x.apps.kortix.com/', { headers: { accept: 'text/html' } }),
         { name: 'Storefront' },
         { status },
       ).text();
@@ -624,7 +665,7 @@ describe('Apps public edge', () => {
 
     for (const [status, heading, httpStatus, refreshes] of cases) {
       const response = appPublicStatusResponse(
-        new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.dosco.live/', {
+        new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.kortix.com/', {
           headers: { accept: 'text/html' },
         }),
         { name: 'Storefront' },
@@ -642,7 +683,7 @@ describe('Apps public edge', () => {
 
   test('returns machine-readable state to non-browser callers', async () => {
     const response = appPublicStatusResponse(
-      new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.dosco.live/'),
+      new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.kortix.com/'),
       { name: 'Storefront' },
       { status: 'checking' },
     );
@@ -681,7 +722,7 @@ describe('Apps public edge', () => {
 
   test('shows a stable failed state without auto-refreshing forever', async () => {
     const response = appPublicStatusResponse(
-      new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.dosco.live/', {
+      new Request('https://dev-store-aaaaaaaaaaaaaaaa.apps.kortix.com/', {
         headers: { 'sec-fetch-dest': 'document' },
       }),
       { name: 'Storefront' },

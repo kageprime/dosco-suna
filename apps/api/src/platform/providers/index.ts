@@ -1,6 +1,5 @@
 import { config, KNOWN_PROVIDERS } from '../../config';
 import type { ProviderName, SandboxProvider } from './contract';
-import { DaytonaProvider } from './daytona';
 import { E2BProvider } from './e2b';
 import { PlatinumProvider } from './platinum';
 
@@ -9,8 +8,8 @@ export * from './contract';
 const providers = new Map<ProviderName, SandboxProvider>();
 
 /**
- * Narrows a stored provider string (the DB enum still holds `e2b`) to a live
- * provider name. A legacy `e2b` row returns false: E2B support is discontinued.
+ * Narrows a stored provider string (the DB enum still holds `daytona` and
+ * `e2b`) to a live provider name. A row on a removed provider returns false.
  */
 export function isProviderName(name: string): name is ProviderName {
   return (KNOWN_PROVIDERS as readonly string[]).includes(name);
@@ -28,13 +27,6 @@ export function getProvider(name: ProviderName): SandboxProvider {
         throw new Error('Platinum provider requires PLATINUM_API_KEY to be set.');
       }
       provider = new PlatinumProvider();
-      break;
-    case 'daytona':
-      // Legacy fallback provider: removal scheduled, kept for existing sessions.
-      if (!config.DAYTONA_API_KEY) {
-        throw new Error('Daytona (legacy fallback) provider requires DAYTONA_API_KEY to be set.');
-      }
-      provider = new DaytonaProvider();
       break;
     case 'e2b':
       if (!config.E2B_API_KEY) {
@@ -54,10 +46,10 @@ export function getProvider(name: ProviderName): SandboxProvider {
 
 /**
  * Best-effort provider resolution for teardown paths. Returns null instead of
- * throwing when the provider cannot be constructed — its API key is unset
+ * throwing when the provider cannot be constructed â€” its API key is unset
  * (the provider is disabled on this deployment) or the name is not a known
- * provider (a legacy runtime deployed on a provider this box has since retired,
- * such as a stored `e2b` row: E2B support is discontinued).
+ * provider (a legacy runtime deployed on a provider this API has since removed,
+ * such as a stored `daytona` or `e2b` row).
  *
  * Teardown code (App delete, stop, idle-reap, deploy supersede) must never fail
  * because a long-gone sandbox lived on a provider we can no longer reach: the

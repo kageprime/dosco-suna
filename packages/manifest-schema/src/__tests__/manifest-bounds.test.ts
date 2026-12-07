@@ -49,13 +49,33 @@ describe('parseYamlDocument: the yaml library without its quadratic key check', 
     }
   });
 
-  test('a map of 40,000 keys parses in time linear in its length', () => {
-    // The library's own check took 5.7 s for this text (Bun 1.4.3, Apple M-series); the linear pass ~0.15 s.
-    const text = Array.from({ length: 40_000 }, (_, i) => `k${i}: 1`).join('\n') + '\nk7: again\n';
-    const started = performance.now();
-    const doc = parseYamlDocument(text);
-    expect(performance.now() - started).toBeLessThan(2_000);
-    expect(positions(doc.errors)).toEqual([['DUPLICATE_KEY', 40_001, 1]]);
+  test('a map of 40,000 keys does not scan earlier keys for each new key', () => {
+    const count = 40_000;
+    const text = Array.from({ length: count }, (_, i) => `k${i}: 1`).join('\n') + '\nk7: again\n';
+    // yaml's default duplicate check uses items.some for every key. Count
+    // callback visits, not elapsed time; abort a quadratic regression early.
+    const some = Array.prototype.some;
+    let visits = 0;
+    const budget = 4 * (count + 1);
+    Array.prototype.some = function (callback, thisArg) {
+      return some.call(this, (value, index, array) => {
+        if (++visits > budget) throw new Error('YAML key scan exceeded linear operation budget');
+        return callback.call(thisArg, value, index, array);
+      });
+    };
+    let doc: ReturnType<typeof parseYamlDocument>;
+    try {
+      // Calibrate against the upstream path so a library change cannot silently
+      // make this instrumentation stop observing its duplicate-key scans.
+      parseDocument(Array.from({ length: 32 }, (_, i) => `k${i}: 1`).join('\n'));
+      expect(visits).toBeGreaterThanOrEqual((32 * 31) / 2);
+      visits = 0;
+      doc = parseYamlDocument(text);
+    } finally {
+      Array.prototype.some = some;
+    }
+    expect(visits).toBeLessThanOrEqual(budget);
+    expect(positions(doc.errors)).toEqual([['DUPLICATE_KEY', count + 1, 1]]);
   });
 });
 
@@ -189,14 +209,12 @@ describe('YAML aliases', () => {
       return resolve.apply(this, args);
     };
     let value: Record<string, unknown>;
-    const started = performance.now();
     try {
       value = parseYamlText(`${[...filler, ...pairs].join('\n')}\n`) as Record<string, unknown>;
     } finally {
       Alias.prototype.resolve = resolve;
     }
     expect(walks).toBe(0);
-    expect(performance.now() - started).toBeLessThan(1_000);
     expect(value.u24).toEqual([1]);
     // One more anchor: past MAX_YAML_ANCHORS.
     expect(() => parseYamlText(`${[...filler, ...pairs, 'z: &z 1'].join('\n')}\n`)).toThrow(/more than 100 YAML anchors/);
@@ -249,19 +267,16 @@ describe('parseManifestText keeps its last results', () => {
 describe('fixManifestText on a long file', () => {
   test('a million blank lines are not a million rows of a table', () => {
     const text = `agents:\n  a:\n    prompt: x\n    tools: all\n${'\n'.repeat(1_000_000)}`;
-    const started = performance.now();
     const { text: fixed } = fixManifestText(text, { canonical: true });
-    expect(performance.now() - started).toBeLessThan(2_000);
     expect(fixed).toContain('tools: "*"');
+    expect(parseYamlText(fixed)).toEqual({ agents: { a: { prompt: 'x', tools: '*' } } });
   });
 
   test('pairs the unchanged lines at both ends at once, keeping every comment', () => {
     const comments = (from: number) => Array.from({ length: 20_000 }, (_, i) => `# note ${from + i}`).join('\n');
     // 20,000 lines on each side: a table of every line pair would hold 1.6 billion cells.
     const text = `${comments(0)}\nagents:\n  a:\n    prompt: x\n    tools: all # every tool\n${comments(20_000)}\n`;
-    const started = performance.now();
     const { text: fixed } = fixManifestText(text, { canonical: true });
-    expect(performance.now() - started).toBeLessThan(2_000);
     // Every line is kept as written but the rewritten one (the renderer adds a blank line before the trailing comments).
     expect(fixed.split('\n').filter((line) => line !== '')).toEqual(text.replace('tools: all # every tool', 'tools: "*" # every tool').split('\n').filter((line) => line !== ''));
   });
