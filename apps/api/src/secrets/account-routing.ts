@@ -73,6 +73,9 @@ export function modelSpent(usage: unknown, windowId: string, now = Date.now()): 
     if (Number.isFinite(reset) && reset <= now) return false;
     return window.used_percent >= 100;
   });
+}
+
+/**
  * Why an account a person controls does not serve now. `paused`: a person paused it, until
  * someone resumes it. `limit`: an open plan window reached the usage limit set on the account
  * (`usage_limit_percent`); it serves again when the last such window resets (`untilMs`, null

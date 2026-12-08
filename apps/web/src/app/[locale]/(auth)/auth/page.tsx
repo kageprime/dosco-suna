@@ -20,7 +20,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { ProjectPendingScreen } from '@/components/projects/project-pending-screen';
 import { errorToast } from '@kortix/ui/toast';
 import { AuthFrame } from '@kortix/ui/internal/auth/auth-card-shell';
-import { useKortixAuthFrame } from '@/features/auth/kortix-auth-frame';
+import { useDoscoAuthFrame } from '@/features/auth/dosco-auth-frame';
 import { useAuth } from '@/features/providers/auth-provider';
 import { getBrowserSession, invalidateBrowserSession } from '@/lib/auth/browser-session';
 import { endServerSession } from '@/lib/auth/session-api';
@@ -39,7 +39,7 @@ const STALE_SESSION_FALLBACK_MS = 2500;
 
 function AuthContent() {
   const t = useTranslations('auth.unified');
-  const frame = useKortixAuthFrame();
+  const frame = useDoscoAuthFrame();
   const tI18nComplete = useTranslations('hardcodedUi.i18nComplete');
   const router = useRouter();
   const searchParams = useSearchParams();

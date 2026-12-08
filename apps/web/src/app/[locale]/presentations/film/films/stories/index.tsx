@@ -2,7 +2,6 @@ import { closeTheLid } from '@/features/marketing/stories/close-the-lid/content'
 import { goHome } from '@/features/marketing/stories/go-home/content';
 import { houseRecipes } from '@/features/marketing/stories/house-recipes/content';
 import { oneTable } from '@/features/marketing/stories/one-table/content';
-import { ownRoof } from '@/features/marketing/stories/own-roof/content';
 import { someday } from '@/features/marketing/stories/someday/content';
 
 import type { FilmDef } from '../../engine/film';
@@ -157,35 +156,6 @@ const oneTableFilm = storyFilm({
   },
 });
 
-const ownRoofFilm = storyFilm({
-  story: 'own-roof',
-  title: 'Under your own roof · story film',
-  description: 'A 4:5 cut of the "Under your own roof" story for social feeds.',
-  ...STORY_SCENES['own-roof'],
-  shots: [
-    { beats: 6, t: [0.8, 1.3], ...ownRoof.captions[0] },
-    {
-      beats: 6,
-      t: [1.45, 2.38],
-      ...ownRoof.captions[1],
-      sfx: [{ at: 1, sfx: 'whoosh', gain: 0.4 }],
-    },
-    { beats: 8, t: [2.55, 3.4], ...ownRoof.captions[2] },
-    // No accent here: the agents arrive as blue lights behind this line, and a blue word over them blurs.
-    { beats: 8, t: [3.55, 5.08], ...ownRoof.captions[3] },
-    { beats: 5, t: [5.42, 6.0], ...ownRoof.captions[4] },
-    { beats: 6, t: [6.2, 6.8], ...ownRoof.captions[5] },
-  ],
-  turn: 3,
-  end: {
-    beats: 9,
-    t: [10.6, 10.7],
-    dip: true,
-    title: ownRoof.final.title,
-    tease: 'See who keeps the keys.',
-    backdrop: <RoofNightGlow />,
-  },
-});
 
 const houseRecipesFilm = storyFilm({
   story: 'house-recipes',
@@ -224,6 +194,5 @@ export const STORY_FILMS: readonly FilmDef[] = [
   closeTheLidFilm,
   somedayFilm,
   oneTableFilm,
-  ownRoofFilm,
   houseRecipesFilm,
 ];

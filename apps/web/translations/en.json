@@ -1259,7 +1259,7 @@
         },
         "agent_rail": {
           "name": "Agent rail",
-          "description": "On desktop, the rail lists the workspace, My Kortix and the primary agents, the shared pages (Review, All sessions, Drive, Apps, Goals) and Customize. An agent opens its own sidebar: New session, its settings right under it (Instructions, Triggers, Connectors, Skills, More) and its sessions."
+          "description": "On desktop, the rail lists the workspace, Xera and the primary agents, the shared pages (Review, All sessions, Drive, Apps, Goals) and Customize. An agent opens its own sidebar: New session, its settings right under it (Instructions, Triggers, Connectors, Skills, More) and its sessions."
         },
         "agent_vault": {
           "name": "Kortix Vault",
@@ -27642,7 +27642,7 @@
     "rowLabel": "Data processing addendum (DPA)",
     "rowDescription": "Optional. Sign in Documenso, then download it.",
     "sign": "Sign the DPA",
-    "emailDescription": "Optional. Email legal@kortix.com for a signed DPA.",
+    "emailDescription": "Optional. Email legal@dosco.com for a signed DPA.",
     "email": "Email legal"
   },
   "workspaceLegalDocuments": {
@@ -28790,7 +28790,7 @@
     "together": {
       "title": "A workspace for people and agents",
       "description": "Work together in the Dosco workspace. Your team shares agents, skills and company memory, from the web, Slack or the CLI.",
-      "channel": "Your team asks agents right in {channel}. Each thread is a session in your shared Kortix workspace."
+      "channel": "Your team asks agents right in {channel}. Each thread is a session in your shared workspace."
     },
     "memory": {
       "title": "A framework underneath. A repo you own.",

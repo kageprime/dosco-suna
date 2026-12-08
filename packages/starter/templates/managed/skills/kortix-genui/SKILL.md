@@ -1,13 +1,11 @@
 ---
 name: kortix-genui
-description: "Renders rich UI in the Kortix web and mobile chat: step rows with photos, option cards, checklists, maps, image galleries, tables, charts, stat rows, comparisons. Load it FIRST, before you answer, when the user asks for: a guide, how-to or first-time process done in the real world (a trip, a flight, a visa, a recipe, a repair, a move); a plan, route or itinerary; places, hotels or products to pick from; a ranking, comparison, or pros and cons; things to bring or prepare; a schedule; 2 or more numbers (key numbers, metrics, survey answers, shares, a trend); or to see something as cards, a chart, a graph, a table or a map (answer in the reply, not with an image, a file or the show tool). Not for chat, short facts, explaining a concept, code or terminal steps, translating, plain text, or Slack, Teams, email and files."
+description: "Renders rich UI in the Dosco web and mobile chat: step rows with photos, option cards, checklists, maps, image galleries, tables, charts, stat rows, comparisons. Load it FIRST, before you answer, when the user asks for: a guide, how-to or first-time process done in the real world (a trip, a flight, a visa, a recipe, a repair, a move); a plan, route or itinerary; places, hotels or products to pick from; a ranking, comparison, or pros and cons; things to bring or prepare; a schedule; 2 or more numbers (key numbers, metrics, survey answers, shares, a trend); or to see something as cards, a chart, a graph, a table or a map (answer in the reply, not with an image, a file or the show tool). Not for chat, short facts, explaining a concept, code or terminal steps, translating, plain text, or Slack, Teams, email and files."
 ---
 
 # Generative UI
 
-For kept/shared deliverables load kortix-artifacts. Never override document/file requests.
-
-The Kortix chat renders `openui` code blocks inside your markdown reply as rich UI: step rows with photos,
+The Dosco chat renders `openui` code blocks inside your markdown reply as rich UI: step rows with photos,
 option cards, checklists, image galleries, maps, tables, comparisons, stat rows, and charts.
 
 ## The shape of a visual answer
@@ -28,7 +26,8 @@ Answer in this reply; never ask first. When a missing detail (dates, budget) cha
 say so in one sentence, and give the whole answer. Never assume what the request already says (a weekend is both days).
 Never reply with only questions, and never put questions in a Checklist.
 
-Plan sections. First run ONE web_search batch for routes, times, prices and rules, ONE image_search for photos, and bash for coordinates (see Rules).
+Before you write: list the sections and pick each block. First run ONE web_search batch for the routes, times,
+prices, and rules you will show; then ONE image_search for the photos, and the coordinates with bash (see Rules).
 
 ## Pick the block from the content
 
@@ -121,7 +120,7 @@ Stack(children: any[], direction?: "col" | "row", layout?: "list" | "grid") — 
 - Checklist items are short things the reader ticks off (Valid passport), each under 80 characters, 3 to 15 of them. Next steps, recommendations, swaps, tips, and questions stay prose or a short numbered list of at most 5 items, one sentence each, never a Checklist, RankedList, Callout, or Cards.
 - A gallery is a Stack of Images and nothing else; 3 read best, as one row. Put the name and a one-line note in each caption, and no text. Never put images in a RankedList or in Cards only to show them.
 - A Marker's value is the number the user asked about (a rating, a price, a population), never a word (no 'Luxury'): otherwise leave it empty.
-- To map places you know only by name or address, look them all up in ONE bash call, one request per second: printf "%s\n" "Place One, City" "Place Two, City" | while IFS= read -r q; do curl -sG -A "Kortix agent (https://kortix.com)" https://nominatim.openstreetmap.org/search -d format=jsonv2 -d limit=1 --data-urlencode "q=$q"; echo; sleep 1; done. Keep a place only when its display_name names it; otherwise look it up once more, in a second bash call, with its street address from your web_search results, and keep that result when its display_name has the same street and house number. Write the Map with source "OpenStreetMap Nominatim". If fewer than 2 places are found, give links instead of a Map.
+- To map places you know only by name or address, look them all up in ONE bash call, one request per second: printf "%s\n" "Place One, City" "Place Two, City" | while IFS= read -r q; do curl -sG -A "Dosco agent (https://dosco.live)" https://nominatim.openstreetmap.org/search -d format=jsonv2 -d limit=1 --data-urlencode "q=$q"; echo; sleep 1; done. Keep a place only when its display_name names it; otherwise look it up once more, in a second bash call, with its street address from your web_search results, and keep that result when its display_name has the same street and house number. Write the Map with source "OpenStreetMap Nominatim". If fewer than 2 places are found, give links instead of a Map.
 - When the user asks to see an answer as cards, a list, a chart, a table, or a map, write the block in this reply. Do not call the show tool, build a page, or write a file unless they ask you to build or save one.
 - Write openui blocks only in your chat reply. Never put them in messages you send to Slack, Teams, email, or files.
 

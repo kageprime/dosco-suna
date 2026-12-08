@@ -179,16 +179,12 @@ const SITE_JSON_LD = {
       '@type': 'Organization',
       '@id': `${siteMetadata.url}/#organization`,
       name: siteMetadata.name,
-      alternateName: ['Kortix AI', 'Kortix Suna', 'Suna'],
+      alternateName: ['Dosco', 'Dosco Tek'],
       url: siteMetadata.url,
       logo: `${siteMetadata.url}/icon-512.png`,
       description: siteMetadata.description,
       foundingDate: '2024',
-      sameAs: [
-        'https://github.com/kortix-ai/CompanyOS',
-        'https://x.com/kortix',
-        'https://linkedin.com/company/kortix',
-      ],
+      sameAs: [],
       contactPoint: { '@type': 'ContactPoint', contactType: 'Customer Support', url: `${siteMetadata.url}/contact` },
     },
     {
@@ -222,14 +218,6 @@ const SITE_JSON_LD = {
         priceCurrency: 'USD',
         description: plan.note,
       })),
-    },
-    {
-      '@type': 'SoftwareSourceCode',
-      '@id': `${siteMetadata.url}/#source`,
-      name: 'Kortix CompanyOS',
-      codeRepository: 'https://github.com/kortix-ai/CompanyOS',
-      programmingLanguage: 'TypeScript',
-      isPartOf: { '@id': `${siteMetadata.url}/#software` },
     },
   ],
 };

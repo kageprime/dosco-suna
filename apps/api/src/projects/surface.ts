@@ -65,6 +65,9 @@ export { recordChangeRequestLifecycleOn, runChangeRequestExpiryTick } from './ch
 // A My Kortix session's grant, with the list a person allowed a colleague (consumed by platform/services/session-sandbox).
 export { myKortixSessionGrant } from './lib/colleague-access';
 
+// The sandbox environment of the workspace feature flags (consumed by platform/providers/e2b).
+export { buildFeatureFlagSandboxEnv } from './lib/feature-flag-env';
+
 // A session's repository access, decided again from the current kortix.yaml (consumed by config-releases/routes).
 export { refreshSessionRepositoryAccess } from './lib/session-repository-access';
 
@@ -336,7 +339,7 @@ export { LIVE as liveClosedAccountSql } from './session-log-purge';
 
 // Git reads (consumed by config-releases/publish.ts and config-releases/base-tip.ts).
 export { resolveCommitSha, resolveCommitShaAt } from './git/commits';
-export { publishTipProofsTo, refreshIntervalMs, refreshMirror, useSharedTipProof } from './git/mirror';
+export { publishTipProofsTo, refreshIntervalMs, refreshMirror, runGit, useSharedTipProof } from './git/mirror';
 export type { GitBackedProject } from './git/types';
 // Saved config summaries, rebuilt when a base ref moves (consumed by ../config-releases/publish).
 export { savedProjectConfig, scheduleConfigSummary } from './config-summary/service';

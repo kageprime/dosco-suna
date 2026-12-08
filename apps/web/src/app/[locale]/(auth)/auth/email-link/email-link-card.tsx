@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from '@/i18n/use-translations';
 import { Button } from '@kortix/ui/button';
 import { AuthCardShell, BackToSignIn } from '@kortix/ui/internal/auth/auth-card-shell';
-import { useKortixAuthFrame } from '@/features/auth/kortix-auth-frame';
+import { useDoscoAuthFrame } from '@/features/auth/dosco-auth-frame';
 import type { EmailLinkAction, EmailLinkType } from '@/lib/auth/email-link';
 
 const TITLE_KEY: Record<EmailLinkType, string> = {
@@ -32,7 +32,7 @@ export function EmailLinkCard({
   autoContinue: boolean;
 }) {
   const t = useTranslations('auth.emailLink');
-  const frame = useKortixAuthFrame();
+  const frame = useDoscoAuthFrame();
   const form = useRef<HTMLFormElement>(null);
   const submitted = useRef(false);
   const [pending, setPending] = useState(false);

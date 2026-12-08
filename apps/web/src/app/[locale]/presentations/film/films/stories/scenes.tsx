@@ -8,12 +8,10 @@ import {
   createOneTableScene,
   ONE_TABLE_STAGE,
 } from '@/features/marketing/stories/art/one-table-scene';
-import { createOwnRoofScene } from '@/features/marketing/stories/art/own-roof-scene';
 import { createSomedayScene } from '@/features/marketing/stories/art/someday-scene';
 import { goHome } from '@/features/marketing/stories/go-home/content';
 import { houseRecipes } from '@/features/marketing/stories/house-recipes/content';
 import { oneTable } from '@/features/marketing/stories/one-table/content';
-import { ownRoof } from '@/features/marketing/stories/own-roof/content';
 import type { StorySlug } from '@/features/marketing/stories/registry';
 import { someday } from '@/features/marketing/stories/someday/content';
 import type { ReactNode } from 'react';
@@ -23,7 +21,6 @@ import {
   GoHomeArt,
   HouseRecipesArt,
   OneTableArt,
-  OwnRoofArt,
   SomedayArt,
 } from './story-art';
 import type { MakeScene } from './story-scene';
@@ -59,11 +56,6 @@ export const STORY_SCENES: Record<StorySlug, StorySceneDef> = {
       createOneTableScene(part, parts, { copies: oneTable.copies, onTheme }),
     art: () => <OneTableArt />,
     stageClass: ONE_TABLE_STAGE,
-  },
-  'own-roof': {
-    // The story is night throughout: its words take the dark tokens.
-    make: (part, parts) => createOwnRoofScene(part, parts, { art: ownRoof.art }),
-    art: () => <OwnRoofArt />,
   },
   'house-recipes': {
     make: (part, parts, onTheme) =>

@@ -248,3 +248,17 @@ export function appColdStartUpstreamResponse(
     : null;
 }
 
+/**
+ * Did a provider's ingress answer for a stopped box? Provider-specific shapes
+ * belong here; the caller then shows the normal stopped-App page instead of a
+ * raw upstream error.
+ */
+export function appProviderStoppedResponse(
+  provider: SandboxProviderName,
+  status: number,
+  body: string,
+): boolean {
+  void provider; void status; void body;
+  return false;
+}
+

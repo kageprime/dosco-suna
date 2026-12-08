@@ -9,7 +9,6 @@ import { closeTheLid } from '@/features/marketing/stories/close-the-lid/content'
 import { goHome } from '@/features/marketing/stories/go-home/content';
 import { houseRecipes } from '@/features/marketing/stories/house-recipes/content';
 import { oneTable } from '@/features/marketing/stories/one-table/content';
-import { ownRoof } from '@/features/marketing/stories/own-roof/content';
 import {
   getStory,
   STORIES,
@@ -58,13 +57,6 @@ const STORY_CARDS: Record<StorySlug, StoryCardDef> = {
     lines: opening(oneTable),
     theme: 'light',
     stage: { width: 1800, zoom: 0.8 },
-  },
-  'own-roof': {
-    t: 1.5,
-    lines: opening(ownRoof),
-    theme: 'dark',
-    stage: { width: 2100 },
-    shade: true,
   },
   'house-recipes': {
     t: 0.3,

@@ -127,7 +127,7 @@ const optFallbackPolicies = z
 //   - CONDITIONAL: required when a related feature is enabled
 //   - OPTIONAL:    graceful degradation or sane default if missing
 
-const envSchema = z.object({
+export const envSchema = z.object({
   // ── Core (required) ──────────────────────────────────────────────────────
   PORT: optInt(8008),
 
@@ -703,6 +703,9 @@ const envSchema = z.object({
   // (descriptors.ts) — both are gated on this and read no managed credentials
   // when off.
   KORTIX_MANAGED_PROVIDER_ENABLED: optBoolUnset,
+  // The free managed lineup (OpenRouter free models and the designated free
+  // models). Default on; a deployment may turn it off.
+  KORTIX_MANAGED_FREE_TIER_ENABLED: optBoolTrue,
   // Private channels (`project_spaces.visibility = 'private'`). Off: creating
   // or converting one answers 409. Turn it on only once every deployed API
   // build enforces private channels: an older build shows a private channel to
@@ -971,6 +974,28 @@ const envSchema = z.object({
   E2B_TEMPLATE: optStr,
   E2B_WEBHOOK_SECRET: optStr,
 
+  // Dosco additions kept across upstream syncs: sovereign model/audio routing,
+  // Antigravity logins, Paystack billing, compiled boot cache.
+  GOOGLE_ANTIGRAVITY_CLIENT_ID: optStr,
+  GOOGLE_ANTIGRAVITY_CLIENT_SECRET: optStr,
+  GOOGLE_ANTIGRAVITY_REDIRECT_URI: optStr,
+  GROQ_API_KEY: optStr,
+  GROQ_URL: optUrl('https://api.groq.com/openai/v1'),
+  INWORLD_API_KEY: optStr,
+  INWORLD_URL: optUrl('https://api.inworld.ai'),
+  INWORLD_WORKSPACE: optStr,
+  KORTIX_COMPILED_BOOT_CACHE_DIR: optStr,
+  KORTIX_COMPILED_BOOT_MAX_ARTIFACT_BYTES: optInt(0),
+  NODE_ENV: optStr,
+  OPENROUTER_API_KEY: optStr,
+  OPENROUTER_URL: optUrl('https://openrouter.ai/api/v1'),
+  OPENROUTER_VOICE_STT_MODEL: optStrDefault('openai/whisper-large-v3-turbo'),
+  OPENROUTER_VOICE_TTS_MODEL: optStrDefault('hexgrad/kokoro-82m'),
+  PAYSTACK_API_URL: optUrl('https://api.paystack.co'),
+  PAYSTACK_SECRET_KEY: optStr,
+  PAYSTACK_USD_NGN_RATE: optStr,
+  PAYSTACK_WEBHOOK_SECRET: optStr,
+  VOICE_GROQ_FAST_MODEL: optStr,
   // ── Sandbox Platform ──────────────────────────────────────────────────────
   // Public API base URL, without a route suffix. Auto-derived from PORT in local mode.
   KORTIX_URL: optStr,
@@ -1767,6 +1792,7 @@ export const config = {
   // blob misses the var; self-host stays off). Explicit value always wins.
   KORTIX_MANAGED_PROVIDER_ENABLED:
     env.KORTIX_MANAGED_PROVIDER_ENABLED ?? env.KORTIX_BILLING_INTERNAL_ENABLED,
+  KORTIX_MANAGED_FREE_TIER_ENABLED: env.KORTIX_MANAGED_FREE_TIER_ENABLED,
   KORTIX_PRIVATE_CHANNELS_ENABLED: env.KORTIX_PRIVATE_CHANNELS_ENABLED,
   LLM_GATEWAY_BASE_URL: env.LLM_GATEWAY_BASE_URL,
   LLM_GATEWAY_DEFAULT_MODEL: env.LLM_GATEWAY_DEFAULT_MODEL,
@@ -1856,7 +1882,26 @@ export const config = {
   E2B_DOMAIN: env.E2B_DOMAIN,
   E2B_TEMPLATE: env.E2B_TEMPLATE,
   E2B_WEBHOOK_SECRET: env.E2B_WEBHOOK_SECRET,
-  // ─── Sandbox Provisioning (Platform) ──────────────────────────────────────
+  GOOGLE_ANTIGRAVITY_CLIENT_ID: env.GOOGLE_ANTIGRAVITY_CLIENT_ID,
+  GOOGLE_ANTIGRAVITY_CLIENT_SECRET: env.GOOGLE_ANTIGRAVITY_CLIENT_SECRET,
+  GOOGLE_ANTIGRAVITY_REDIRECT_URI: env.GOOGLE_ANTIGRAVITY_REDIRECT_URI,
+  GROQ_API_KEY: env.GROQ_API_KEY,
+  GROQ_URL: env.GROQ_URL,
+  INWORLD_API_KEY: env.INWORLD_API_KEY,
+  INWORLD_URL: env.INWORLD_URL,
+  INWORLD_WORKSPACE: env.INWORLD_WORKSPACE,
+  KORTIX_COMPILED_BOOT_CACHE_DIR: env.KORTIX_COMPILED_BOOT_CACHE_DIR,
+  KORTIX_COMPILED_BOOT_MAX_ARTIFACT_BYTES: env.KORTIX_COMPILED_BOOT_MAX_ARTIFACT_BYTES,
+  NODE_ENV: env.NODE_ENV ?? 'development',
+  OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
+  OPENROUTER_URL: env.OPENROUTER_URL,
+  OPENROUTER_VOICE_STT_MODEL: env.OPENROUTER_VOICE_STT_MODEL,
+  OPENROUTER_VOICE_TTS_MODEL: env.OPENROUTER_VOICE_TTS_MODEL,
+  PAYSTACK_API_URL: env.PAYSTACK_API_URL,
+  PAYSTACK_SECRET_KEY: env.PAYSTACK_SECRET_KEY,
+  PAYSTACK_USD_NGN_RATE: env.PAYSTACK_USD_NGN_RATE,
+  PAYSTACK_WEBHOOK_SECRET: env.PAYSTACK_WEBHOOK_SECRET,
+  VOICE_GROQ_FAST_MODEL: env.VOICE_GROQ_FAST_MODEL,  // ─── Sandbox Provisioning (Platform) ──────────────────────────────────────
   KORTIX_URL: env.KORTIX_URL,
   ARTIFACT_CONTENT_URL: env.ARTIFACT_CONTENT_URL.replace(/\/+$/, ''),
   ALLOWED_SANDBOX_PROVIDERS: allowedProviders,

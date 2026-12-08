@@ -40,7 +40,6 @@ import { normalizeProjectIcon } from './project-icon';
 import { inspectProjectSecret } from '../secrets/envelope';
 import { secretIsEnvDelivered } from './secret-env-budget';
 import { secretStrategyLockHolds } from '../../secrets/strategy';
-import { isDeprecatedProvider } from '../../platform/providers/deprecated';
 import { driveStorageAvailable } from '../../drives/volumes';
 import { workspaceVolumesEnabled } from '../../platform/services/workspace-volume';
 import { projectsView } from '../../workspaces/rows';

@@ -150,7 +150,7 @@ describe('grant maps of a manifest text (the shared builder the grant ceiling di
     const { grantsOfManifestText } = await import('./agents/grants');
     const manifest = 'default_agent: w\nagents:\n  w:\n    kortix_permissions: [project.read]\n';
     const on = grantsOfManifestText(`builtin_agents:\n  my_kortix: true\n${manifest}`);
-    expect(on.get('mykortix') ?? null).toEqual(grantFromLoadedAgents('mykortix', { specs: [], errors: [], defaultAgent: null, builtinAgents: { my_kortix: true } }));
+    expect(on.get('mykortix') ?? null).toEqual(grantFromLoadedAgents('mykortix', { specs: [], errors: [], defaultAgent: null, builtinAgents: { xera: true, my_kortix: true } }));
     expect(on.get('mykortix')).toMatchObject({ permissions: 'all', connectors: 'all', env: 'all' });
     expect(grantsOfManifestText(`builtin_agents:\n  my_kortix: false\n${manifest}`).has('mykortix')).toBe(false);
     expect(grantsOfManifestText(manifest).has('mykortix')).toBe(false);

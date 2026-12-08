@@ -6,13 +6,12 @@ import { MobileStoreQr } from '@kortix/ui/internal/components/mobile-store-qr';
 /**
  * The desktop visitor's way onto a phone, as a row of the Mobile card: the
  * shared store QR code and the line that says what it does. Same code and
- * copy as the project page's mobile-app introduction. Hidden on a touch-first
- * device, which is the phone the code would point to.
+ * copy as the project page's mobile-app introduction.
  */
 export function MobileQrRow() {
   const t = useTranslations('mobileAppPromo');
   return (
-    <div className="flex items-center gap-4 border-t px-6 py-4 pointer-coarse:hidden">
+    <div className="flex items-center gap-4 border-t px-6 py-4">
       <MobileStoreQr />
       <div className="min-w-0">
         <p className="text-foreground text-sm font-medium">{t('scanTitle')}</p>

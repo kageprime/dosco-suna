@@ -196,13 +196,13 @@ export const MCP_WELL_KNOWN_SERVER_CARD = {
 /** Current SEP-2127 server-card shape. */
 export const MCP_SERVER_CARD = {
   $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
-  name: 'com.kortix/kortix',
+  name: 'com.dosco/dosco',
   version: MCP_SERVER_VERSION,
-  title: 'Kortix CompanyOS',
-  description: 'Run Kortix as yourself: projects, sessions, sandbox files, connectors, and the full kortix CLI.',
+  title: 'Dosco',
+  description: 'Run Dosco as yourself: projects, sessions, sandbox files, connectors, and the full kortix CLI.',
   websiteUrl: KORTIX_WEB_ORIGIN,
   repository: {
-    url: 'https://github.com/kortix-ai/CompanyOS',
+    url: 'https://github.com/kageprime/dosco-suna',
     source: 'github',
   },
   remotes: [

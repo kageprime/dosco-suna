@@ -456,7 +456,7 @@ function compileAgent(
   // `mode` is the wire's visibility field (the runtime state lists it): `primary`, else `all`.
   // ponytail: `all`, not omitted, because a daemon built before 2026-12-02 offers only
   // `subagent`/`all` agents to the agent tool; drop it once no such daemon runs.
-  const out: CompiledAgentEntry = { mode: block.primary === true || block.mode === 'primary' ? 'primary' : 'all' };
+  const out: CompiledAgentEntry = { mode: block.mode === 'primary' ? 'primary' : 'all' };
   for (const key of BEHAVIOR_KEYS) {
     if (block[key] !== undefined) (out as Record<string, unknown>)[key] = block[key];
   }

@@ -49,6 +49,9 @@ export function formatSubprocessorDate(day: string): string {
   });
 }
 
+/** Treg's operator: Dosco Toolbox sends it no customer data before this row's effective date. */
+export const TREG_SUBPROCESSOR_NAME = "Superdesign Dev Pty Ltd";
+
 export const SUBPROCESSORS_CORE: readonly Subprocessor[] = [
   {
     name: "Amazon Web Services, Inc.",
@@ -203,6 +206,12 @@ export const SUBPROCESSORS_CORE: readonly Subprocessor[] = [
     name: "Stripe, Inc.",
     purpose: "Payment processing and billing",
     location: "United States, European Union",
+  },
+  {
+    name: TREG_SUBPROCESSOR_NAME,
+    purpose: "Data tools in Dosco Toolbox (Treg) when an agent uses them",
+    location: "United States",
+    addedOn: "2026-12-05",
   },
 ];
 

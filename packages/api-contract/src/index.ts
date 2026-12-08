@@ -177,7 +177,7 @@ export type SandboxProvider = z.infer<typeof SandboxProviderSchema>;
  * `daytona` is deprecated: it appears only on historical rows, and no request
  * may select it. A session that names it opens on Platinum.
  */
-export const STORED_SANDBOX_PROVIDERS = ['platinum', 'daytona'] as const;
+export const STORED_SANDBOX_PROVIDERS = ['platinum', 'daytona', 'e2b'] as const;
 export const StoredSandboxProviderSchema = z.enum(STORED_SANDBOX_PROVIDERS);
 export type StoredSandboxProvider = z.infer<typeof StoredSandboxProviderSchema>;
 

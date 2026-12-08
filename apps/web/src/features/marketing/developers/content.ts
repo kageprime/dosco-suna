@@ -51,7 +51,7 @@ tools:
 agents:
   support-triage:
     description: Acme's support agent. Resolves tickets end to end.
-    primary: true
+    mode: primary
     model: anthropic/claude-opus-4-8
     prompt_file: agents/support-triage.md
     connectors: [slack, linear]

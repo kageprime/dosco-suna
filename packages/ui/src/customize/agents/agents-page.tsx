@@ -30,7 +30,6 @@ import {
   updateProjectDefaultAgent,
 } from '@kortix/sdk';
 import { contract, qk, useProjectAccountId } from '@kortix/sdk/react';
-import { agentTier, type AgentTier } from '@kortix/sdk';
 import { MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
@@ -59,7 +58,6 @@ import {
   InputGroupSearchInput,
 } from '../../primitives/input-group';
 import { useUiPathname, useUiRouter, useUiSearchParams } from '../../providers/ui-provider';
-import { AGENT_MODE_LABEL, AGENT_MODES } from '../sections/view/agent-editor-catalog';
 import { CatalogNoMatch } from '../shared/catalog/catalog-empty-state';
 import { CatalogGridSkeleton } from '../shared/catalog/catalog-grid';
 import { GRID_CLASSNAME } from '../shared/catalog/catalog-grid-tokens';
@@ -315,6 +313,21 @@ export function AgentsPage({ projectId, onSelectAgent }: AgentsPageProps) {
   );
 }
 
+/** The tier of an agent, from its declared `mode` alone: primary, background (`all`), or subagent. */
+type AgentTier = 'primary' | 'background' | 'subagent';
+function agentTier(agent: { mode?: string | null }): AgentTier {
+  const mode = agent.mode?.trim().toLowerCase();
+  if (mode === 'primary') return 'primary';
+  if (mode === 'subagent') return 'subagent';
+  return 'background';
+}
+const AGENT_MODES = ['primary', 'subagent', 'all'] as const;
+/** Display names: the raw values are lowercase manifest keys. */
+const AGENT_MODE_LABEL: Record<(typeof AGENT_MODES)[number], string> = {
+  primary: 'Primary',
+  subagent: 'Subagent',
+  all: 'Background',
+};
 const TIER_ORDER: Record<AgentTier, number> = { primary: 0, background: 1, subagent: 2 };
 const TIER_MODE = { primary: 'primary', background: 'all', subagent: 'subagent' } as const satisfies Record<AgentTier, (typeof AGENT_MODES)[number]>;
 

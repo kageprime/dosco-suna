@@ -75,17 +75,6 @@ export const STORIES = [
     shows: ['Cloud computers', 'A branch per session', 'Change requests'],
   },
   {
-    slug: 'own-roof',
-    title: 'Under your own roof',
-    metaTitle: 'Under your own roof: open-source AI agents on your infrastructure',
-    description:
-      'Open-source AI agents. Run it on Kortix Cloud, in your VPC, or on your own on-prem network. Any model provider with your own keys.',
-    audience: 'For IT and security teams',
-    summary:
-      'Run Kortix on your own infrastructure instead of ours: in your VPC or on your own on-prem network. Open source, with any model provider and your own keys.',
-    shows: ['Self-host', 'Open source', 'Audit trail'],
-  },
-  {
     slug: 'house-recipes',
     title: 'House recipes',
     metaTitle: 'House recipes: your team’s AI skills, prompts and memory in one place',

@@ -52,7 +52,7 @@ export function isSubscriptionLogin(secret: Pick<AccountSecretResource, 'provide
 }
 
 /** A login the gateway can route to: active, readable, signed in. */
-export function usable(secret: Pick<SubscriptionConnection, 'active' | 'needs_reauth_at' | 'status'>): boolean {
+export function usable(secret: Pick<SubscriptionConnection, 'active' | 'needs_reauth_at' | 'status' | 'paused_at' | 'usage_limit_percent'>): boolean {
   return secret.active && !secret.needs_reauth_at && secret.status !== 'undecryptable';
 }
 
@@ -63,6 +63,8 @@ export interface SubscriptionSummary {
   /** Usable logins with no usage reported yet: neither available nor limited. */
   unknown: number;
   limited: number;
+  /** Logins a person paused: counted, never available. */
+  paused: number;
   /** When the first limited login gets capacity back. */
   nextBack: string | null;
   /** The fullest blocking window across the available logins. */
@@ -73,14 +75,19 @@ export interface SubscriptionSummary {
  * One provider's logins in one line: how many can work now, when the next
  * one is back, and the fullest window of the ones that can.
  */
-export function summarizeSubscriptions(logins: Array<{ secret: Pick<SubscriptionConnection, 'active' | 'needs_reauth_at' | 'status'> & { provider_id?: string | null }; usage: SubscriptionUsage | null }>, now: number): SubscriptionSummary {
+export function summarizeSubscriptions(logins: Array<{ secret: Pick<SubscriptionConnection, 'active' | 'needs_reauth_at' | 'status' | 'paused_at' | 'usage_limit_percent'> & { provider_id?: string | null }; usage: SubscriptionUsage | null }>, now: number): SubscriptionSummary {
   let available = 0;
   let unknown = 0;
   let limited = 0;
+  let paused = 0;
   let nextBack: string | null = null;
   let peak: SubscriptionUsageWindow | null = null;
   for (const { secret, usage } of logins) {
     if (!usable(secret)) continue;
+    if (secret.paused_at) {
+      paused += 1;
+      continue;
+    }
     const active = usage ? current(usage, now) : [];
     const blocking = active.filter((window) => isBlockingWindow(window.id));
     // Antigravity tracks per-model quota windows (`model_*`) rather than a single
@@ -91,7 +98,10 @@ export function summarizeSubscriptions(logins: Array<{ secret: Pick<Subscription
       continue;
     }
     const limit = loginLimit(usage, now);
-    const allExpired = limit.limited || (secret.provider_id === 'antigravity' && pool.every((w) => w.used_percent >= 100));
+    // A usage limit set on the login holds it while a window is at or above it.
+    const limitPercent = secret.usage_limit_percent;
+    const atLimit = typeof limitPercent === 'number' && pool.some((w) => w.used_percent >= limitPercent);
+    const allExpired = limit.limited || atLimit || (secret.provider_id === 'antigravity' && pool.every((w) => w.used_percent >= 100));
     if (allExpired) {
       limited += 1;
       const until = limit.until ?? pool.map((w) => w.resets_at).filter((at): at is string => Boolean(at)).sort()[0] ?? null;
@@ -103,7 +113,7 @@ export function summarizeSubscriptions(logins: Array<{ secret: Pick<Subscription
       if (!peak || window.used_percent > peak.used_percent) peak = window;
     }
   }
-  return { total: logins.length, available, unknown, limited, nextBack, peak };
+  return { total: logins.length, available, unknown, limited, paused, nextBack, peak };
 }
 
 /** Every ChatGPT and Claude login this project can use, by provider-list row. */

@@ -31,7 +31,7 @@ import { runtimeModelCatalog } from './models/runtime-catalog';
 import { fetchPlatinumModels, PlatinumModelsError } from './models/managed-models';
 import { resolveCatalogUpstream } from './models/provider-registry';
 import { assertGatewayBudget, GatewayBudgetExceededError } from './hooks';
-import { ANTIGRAVITY_MODELS } from '@kortix/api-contract';
+import { ANTIGRAVITY_MODELS } from '@kortix/api-contract/antigravity';
 import { releaseBudgetReservation } from './budgets';
 import { recordAccountKeyVerification } from '../secrets/account-resource';
 
