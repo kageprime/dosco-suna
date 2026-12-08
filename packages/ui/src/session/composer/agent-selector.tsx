@@ -73,7 +73,7 @@ export function agentDisplayLabel(agents: Agent[], selectedAgent: string | null)
  * rule for `AgentSelector` and the `chat_input` control: a host that lists its
  * agents (`offeredAgents`) offers only those and names them with `agentLabels`.
  */
-export function useComposerAgentChoices(agents: Agent[], selectedAgent?: string | null) {
+export function useComposerAgentChoices(agents: Agent[], selectedAgent?: string | null, defaultAgent?: string | null) {
   const { offeredAgents, agentLabels } = useUiHostConfig();
   const offered = useMemo(
     () => {
@@ -85,10 +85,10 @@ export function useComposerAgentChoices(agents: Agent[], selectedAgent?: string 
   );
   // Every agent a person may start; search reaches all of them.
   const startable = useMemo(() => composerSelectableAgents(offered), [offered]);
-  // The list leads with primary agents and the one in use. A host that lists its agents chose them all.
+  // The list leads with primary agents, the one in use and the project default. A host that lists its agents chose them all.
   const primaryAgents = useMemo(
-    () => (offeredAgents ? startable : sdkPrimaryAgents(startable, { include: [selectedAgent] })),
-    [offeredAgents, startable, selectedAgent],
+    () => (offeredAgents ? startable : sdkPrimaryAgents(startable, { include: [selectedAgent, defaultAgent] })),
+    [offeredAgents, startable, selectedAgent, defaultAgent],
   );
   const label = useCallback(
     (name: string) => {
@@ -112,7 +112,11 @@ export function AgentSelector({
   onOpenChange,
   compact = false,
   appearance = 'chip',
+  popoverAlign = 'start',
+  defaultAgent,
 }: {
+  /** The project's default agent: the list keeps it beside the primary agents. */
+  defaultAgent?: string | null;
   /** The trigger shows the agent's tile alone, no caret; the name is its tooltip. */
   compact?: boolean;
   agents: Agent[];
@@ -136,6 +140,8 @@ export function AgentSelector({
    * picker reads as one more field instead of a chip inside a frame.
    */
   appearance?: 'chip' | 'field';
+  /** Which edge of the trigger the list lines up with. A field at the right of a settings row opens at its end. */
+  popoverAlign?: 'start' | 'end';
 }) {
   const tHardcodedUi = useTranslations('hardcodedUi');
   const t = useTranslations('threads');
@@ -144,7 +150,7 @@ export function AgentSelector({
   const setOpen = onOpenChange ?? setInternalOpen;
   const [search, setSearch] = useState('');
 
-  const { offered, primaryAgents, startable, label, agentLabels } = useComposerAgentChoices(agents, selectedAgent);
+  const { offered, primaryAgents, startable, label, agentLabels } = useComposerAgentChoices(agents, selectedAgent, defaultAgent);
 
   // A `flash` state, a `prevAgentRef` feeding it, two effects and a 400ms
   // timer used to live here. Nothing ever READ `flash` — it was written on
@@ -354,7 +360,7 @@ export function AgentSelector({
           Same shape `mention-menu.tsx` uses. */}
       <CommandPopoverContent
         side="top"
-        align="start"
+        align={popoverAlign}
         sideOffset={8}
         className="w-[min(16rem,calc(100vw-1.5rem))]"
       >

@@ -70,6 +70,8 @@ import {
   SLUG_RE,
   TRIGGER_TYPES,
   MONITOR_REMOVED_MESSAGE,
+  LOG_TRIGGER_GLOB_RE,
+  LOG_TRIGGER_MAX_PATTERNS,
   parseDurationSeconds,
 } from './constants';
 import { type AppBlockV2 } from './index.v2';
@@ -146,8 +148,10 @@ export {
   type LegacyRepo,
   convertLegacyManifest,
   convertLegacyManifestAsync,
+  legacyAgentPromptFiles,
   legacyFormatMessage,
   legacyFormatOf,
+  legacyOpencodeConfigDir,
   parseJsonc,
   parseLegacyToml,
   renderManifest,
@@ -290,6 +294,8 @@ export {
   selectedKortixTools,
   TOOL_NAME_RE,
   TRIGGER_TYPES,
+  LOG_TRIGGER_GLOB_RE,
+  LOG_TRIGGER_MAX_PATTERNS,
   MONITOR_REMOVED_MESSAGE,
   V2_RUNTIME_VALUES,
   CODEMODE_VALUES,
@@ -1353,6 +1359,13 @@ export function validateAppsV2(node: unknown, path: string, issues: ManifestIssu
   }
 }
 
+/** True when every event type names the same App (`app.<slug>.…`): the trigger hears that one App. */
+function hearsOneApp(events: unknown): boolean {
+  const types = Array.isArray(events) ? events : typeof events === 'string' ? [events] : [];
+  const apps = new Set(types.map((type) => (typeof type === 'string' ? /^app\.([a-z0-9_-]+)\./.exec(type)?.[1] ?? null : null)));
+  return types.length > 0 && apps.size === 1 && !apps.has(null);
+}
+
 /**
  * A duration-literal field (`every`, `max_lateness`, an app trigger's `expect_event_within`).
  * Returns the parsed seconds, or null when the value is absent/rejected.
@@ -1405,6 +1418,41 @@ function validateMonitorDuration(
  * MUST stay in sync with `parseTriggerEntry`'s event branch (apps/api) and
  * `triggerSchema` in ./json-schema.ts.
  */
+/**
+ * `type: log` (`on: { event: <type glob> }`): a handler on the workspace event
+ * log. `events` is one or more type globs (`*` matches any characters);
+ * `event_source` and `event_subject` narrow it further.
+ */
+function validateLogTrigger(entry: Record<string, unknown>, where: string, issues: ManifestIssue[]): void {
+  const events = entry.events;
+  if (!Array.isArray(events) || events.length === 0) {
+    issues.push({ path: `${where}.on.event`, message: 'must name an event type, such as "email.message.received", or a list of them.', severity: 'error' });
+  } else if (events.length > LOG_TRIGGER_MAX_PATTERNS) {
+    issues.push({ path: `${where}.on.event`, message: `lists at most ${LOG_TRIGGER_MAX_PATTERNS} event types.`, severity: 'error' });
+  } else {
+    events.forEach((pattern, i) => {
+      if (typeof pattern !== 'string' || !LOG_TRIGGER_GLOB_RE.test(pattern.trim())) {
+        issues.push({
+          path: `${where}.on.event${events.length > 1 ? `[${i}]` : ''}`,
+          message: 'must be an event type or a glob such as "slack.*" or "*.message.received" (letters, digits, `.`, `_`, `-`, `*`).',
+          severity: 'error',
+        });
+      }
+    });
+  }
+  for (const [key, label] of [['event_source', 'source'], ['event_subject', 'subject']] as const) {
+    const value = entry[key];
+    if (value !== undefined && (typeof value !== 'string' || !LOG_TRIGGER_GLOB_RE.test(value.trim()))) {
+      issues.push({ path: `${where}.on.${label}`, message: `must be a ${label} or a glob such as "slack:*".`, severity: 'error' });
+    }
+  }
+  for (const key of EVENT_FORBIDDEN_KEYS) {
+    if (entry[key] !== undefined) {
+      issues.push({ path: `${where}.${key}`, message: 'is not valid on an event-log trigger: the log drives it.', severity: 'error' });
+    }
+  }
+}
+
 function validateEventTrigger(
   entry: Record<string, unknown>,
   where: string,
@@ -1503,7 +1551,7 @@ function validateTriggerTarget(entry: Record<string, unknown>, where: string, ty
   if (target.method !== undefined && target.method !== 'POST' && target.method !== 'GET') push('.method', 'must be POST or GET.');
 }
 
-const ON_KEYS = ['cron', 'timezone', 'every', 'at', 'webhook', 'event', 'connector', 'account', 'source', 'config', 'app'];
+const ON_KEYS = ['cron', 'timezone', 'every', 'at', 'webhook', 'event', 'connector', 'account', 'source', 'config', 'app', 'subject'];
 const RUN_KEYS = ['agent', 'prompt', 'session', 'session_key', 'session_id', 'model', 'capacity_fallback_models', 'app', 'path', 'method', 'payload'];
 
 /** The raw `on:` / `run:` objects carry only known keys, and a trigger carries both or neither (trigger-shape.ts). */
@@ -1528,6 +1576,10 @@ export interface TriggerAgentContext {
 
 /** The longest static `run.payload` of an agent run, as JSON. Same cap as an App target's payload. */
 const TRIGGER_RUN_PAYLOAD_MAX_BYTES = 64 * 1024;
+
+export function isTriggerCapacityChain(model: unknown, chain: unknown): chain is string[] {
+  return typeof model === 'string' && ['claude-agent/opus', 'claude-agent/sonnet'].includes(model) && Array.isArray(chain) && ((chain.length === 1 && chain[0] === 'codex/gpt-6.1-sol') || (chain.length === 2 && chain[0] === 'claude-agent/sonnet' && chain[1] === 'codex/gpt-6.1-sol'));
+}
 
 export function validateTriggers(rawNode: unknown, path: string, issues: ManifestIssue[], agents?: TriggerAgentContext): void {
   if (rawNode == null) return;
@@ -1637,15 +1689,16 @@ export function validateTriggers(rawNode: unknown, path: string, issues: Manifes
         issues.push({ path: `${where}.max_lateness`, message: 'max_lateness is only valid on a cron trigger.', severity: 'error' });
       }
     }
-    // The silence alert: app triggers only, a duration of at least 5m.
+    // The silence alert: a trigger that hears one App (an app trigger, or events that all name
+    // `app.<slug>.…`), a duration of at least 5m.
     if (entry.expect_event_within !== undefined) {
-      if (type === 'app') {
+      if (type === 'app' || (type === 'log' && hearsOneApp(entry.events))) {
         const seconds = validateMonitorDuration(entry.expect_event_within, `${where}.expect_event_within`, TRIGGER_MIN_EXPECT_EVENT_WITHIN_SECONDS, issues);
         if (seconds !== null && seconds > TRIGGER_MAX_EXPECT_EVENT_WITHIN_SECONDS) {
           issues.push({ path: `${where}.expect_event_within`, message: 'must be at most 30d.', severity: 'error' });
         }
       } else {
-        issues.push({ path: `${where}.expect_event_within`, message: 'expect_event_within is only valid on an app trigger.', severity: 'error' });
+        issues.push({ path: `${where}.expect_event_within`, message: 'expect_event_within is only valid on a trigger that hears one App (on: { event: "app.<slug>.*" }).', severity: 'error' });
       }
     }
     if (type === 'cron') {
@@ -1743,11 +1796,20 @@ export function validateTriggers(rawNode: unknown, path: string, issues: Manifes
       validateEventTrigger(entry, where, issues);
     } else if (type === 'app') {
       validateAppTrigger(entry, where, issues);
+    } else if (type === 'log') {
+      validateLogTrigger(entry, where, issues);
+    }
+    if (type && type !== 'log') {
+      for (const key of ['events', 'event_source', 'event_subject']) {
+        if (entry[key] !== undefined) {
+          issues.push({ path: `${where}.${key}`, message: `is only valid on an event-log trigger (\`on: { event }\`; type is "${type}").`, severity: 'error' });
+        }
+      }
     }
     validateTriggerTarget(entry, where, type, issues);
     if (entry.capacity_fallback_models !== undefined) {
       const chain = entry.capacity_fallback_models;
-      if (typeof entry.model !== 'string' || !['claude-agent/opus', 'claude-agent/sonnet'].includes(entry.model) || !Array.isArray(chain) || !((chain.length === 1 && chain[0] === 'codex/gpt-6.1-sol') || (chain.length === 2 && chain[0] === 'claude-agent/sonnet' && chain[1] === 'codex/gpt-6.1-sol'))) issues.push({path: `${where}.capacity_fallback_models`, message: 'requires explicit Claude model and Sonnet/Sol or Sol chain', severity: 'error'});
+      if (!isTriggerCapacityChain(entry.model, chain)) issues.push({path: `${where}.capacity_fallback_models`, message: 'requires explicit Claude model and Sonnet/Sol or Sol chain', severity: 'error'});
     }
     if (entry.every !== undefined) {
       if (type !== 'cron') issues.push({ path: `${where}.every`, message: `is only valid on a cron trigger (type is "${type}").`, severity: 'error' });
@@ -1892,10 +1954,12 @@ export function validateConnectors(node: unknown, path: string, issues: Manifest
         severity: 'error',
       });
     }
-    if ((provider === 'pipedream' || provider === 'composio') && typeof entry.app !== 'string') {
+    if ((provider === 'composio' || provider === 'app') && typeof entry.app !== 'string') {
       issues.push({
         path: `${where}.app`,
-        message: `${provider} connectors require \`app\`.`,
+        message: provider === 'app'
+          ? 'app connectors require `app`: the slug of the workspace App that serves GET /kortix/connector.'
+          : `${provider} connectors require \`app\`.`,
         severity: 'error',
       });
     }
@@ -1995,7 +2059,7 @@ export function validateConnectors(node: unknown, path: string, issues: Manifest
         severity: 'error',
       });
     }
-    if ((provider === 'pipedream' || provider === 'composio') && entry.auth !== undefined) {
+    if (provider === 'composio' && entry.auth !== undefined) {
       issues.push({
         path: `${where}.auth`,
         message:
@@ -2052,7 +2116,7 @@ export function validateConnectors(node: unknown, path: string, issues: Manifest
       const parsedHeaders = parseConnectorHeaders(entry.headers);
       if (!parsedHeaders.ok) {
         issues.push({ path: `${where}.headers`, message: `${parsedHeaders.error}.`, severity: 'error' });
-      } else if (provider === 'pipedream' || provider === 'composio' || provider === 'channel') {
+      } else if (provider === 'composio' || provider === 'channel' || provider === 'app') {
         issues.push({
           path: `${where}.headers`,
           message:

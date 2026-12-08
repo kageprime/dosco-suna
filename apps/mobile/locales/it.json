@@ -77,7 +77,7 @@
     "guest": {
       "label": "Ospite",
       "title": "Browse Without\nan Account",
-      "description": "Try Dosco with limited features. No signup required!",
+      "description": "Try Kortix with limited features. No signup required!",
       "continue": "Continue as Guest",
       "signUp": "Sign Up Instead",
       "agreement": "By continuing, you agree to our",
@@ -93,7 +93,7 @@
     "resetFailed": "Impossibile inviare l'email. Riprova.",
     "passwordsDontMatch": "Le password non corrispondono",
     "passwordTooShort": "La password deve avere almeno 8 caratteri",
-    "welcomeTitle": "Assumi Dosco per",
+    "welcomeTitle": "Assumi Kortix per",
     "rotatingPhrases": {
       "presentations": "presentazioni",
       "writing": "scrittura",
@@ -150,12 +150,12 @@
     }
   },
   "onboarding": {
-    "welcome": "Scopri cosa può fare Dosco",
+    "welcome": "Scopri cosa può fare Kortix",
     "welcomeSubtitle": "Il tuo assistente IA che agisce",
     "skip": "Salta",
     "next": "Avanti",
     "getStarted": "Inizia",
-    "kortixComputer": "Dosco Computer",
+    "kortixComputer": "Kortix Computer",
     "ready": "Pronto",
     "examples": {
       "presentations": {
@@ -277,8 +277,8 @@
   },
   "chat": {
     "newChat": "Nuova Chat",
-    "placeholder": "Dai a Dosco un compito...",
-    "inputPlaceholder": "Chiedi qualsiasi cosa a Dosco...",
+    "placeholder": "Dai a Kortix un compito...",
+    "inputPlaceholder": "Chiedi qualsiasi cosa a Kortix...",
     "recording": "Registrazione...",
     "cancelRecording": "Annulla registrazione",
     "stopRecording": "Interrompi registrazione",
@@ -291,7 +291,7 @@
     "rateThisResult": "Valuta questo risultato",
     "feedbackHelpsImprove": "Il tuo feedback ci aiuta a migliorare",
     "additionalFeedbackOptional": "Feedback aggiuntivo (opzionale)",
-    "helpKortixImprove": "Aiuta Dosco a migliorare con il mio feedback",
+    "helpKortixImprove": "Aiuta Kortix a migliorare con il mio feedback",
     "submit": "Invia",
     "submitting": "Invio in corso...",
     "suggestedFollowUps": "Suggerimenti di follow-up",
@@ -306,7 +306,7 @@
     "newWorker": "Nuovo Worker",
     "myWorkers": "I miei Workers",
     "searchAgents": "Cerca workers",
-    "defaultAgent": "Xera",
+    "defaultAgent": "Kortix",
     "defaultDescription": "IA generica per tutti i compiti",
     "superWorker": "Super Worker",
     "coder": "Coder",
@@ -515,8 +515,8 @@
   "billing": {
     "loadingPaywall": "Caricamento piani...",
     "checkoutUnavailable": "Checkout mobile non disponibile",
-    "checkoutUnavailableMessage": "Per abbonarti a un piano, visita dosco.live sul web.",
-    "goToWeb": "Vai su dosco.live",
+    "checkoutUnavailableMessage": "Per abbonarti a un piano, visita kortix.com sul web.",
+    "goToWeb": "Vai su kortix.com",
     "billingStatus": "Stato Fatturazione",
     "loading": "Caricamento informazioni di fatturazione...",
     "error": "Errore nel caricamento delle informazioni di fatturazione",
@@ -544,8 +544,8 @@
     "choosePackageBoost": "Scegli un pacchetto e aumenta il tuo saldo crediti",
     "title": "Fatturazione",
     "cancelsOn": "Termina il",
-    "manageOnWeb": "Gestisci su dosco.live",
-    "openWebFailed": "Impossibile aprire dosco.live. Riprova."
+    "manageOnWeb": "Gestisci su kortix.com",
+    "openWebFailed": "Impossibile aprire kortix.com. Riprova."
   },
   "theme": {
     "title": "Aspetto",
@@ -567,12 +567,12 @@
   "beta": {
     "title": "Funzionalità Beta",
     "webSupportTitle": "Completamente Supportato sul Web",
-    "webSupportDescription": "Disponibile su dosco.live. In arrivo su mobile presto—ancora in sviluppo qui.",
-    "visitKortix": "Visita dosco.live",
+    "webSupportDescription": "Disponibile su Kortix.com. In arrivo su mobile presto—ancora in sviluppo qui.",
+    "visitKortix": "Visita Kortix.com",
     "advancedFeatures": "Funzionalità Avanzate",
     "mobileBeta": "Beta Mobile",
     "pleaseNote": "Nota Bene",
-    "mobileWarning": "In sviluppo su mobile e potrebbe avere problemi. Per la migliore esperienza, usa dosco.live."
+    "mobileWarning": "In sviluppo su mobile e potrebbe avere problemi. Per la migliore esperienza, usa Kortix.com."
   },
   "accountDeletion": {
     "title": "Elimina Account",
@@ -627,7 +627,7 @@
     "mode": "Modalità"
   },
   "placeholders": {
-    "default": "Dai a Dosco un compito...",
+    "default": "Dai a Kortix un compito...",
     "search": "Cerca...",
     "searchConversations": "Cerca chat",
     "searchAgents": "Cerca workers",
@@ -1162,6 +1162,7 @@
   "account": {
     "title": "Account",
     "preferences": "Preferenze",
+    "personalPreferences": "Preferenze personali",
     "sounds": "Suoni",
     "richAnswers": "Risposte arricchite",
     "workspace": "Workspace",
@@ -1188,7 +1189,7 @@
     "enterpriseLabel": "{{plan}} · Enterprise"
   },
   "upgrade": {
-    "creditsPlan": "Dosco Credits",
+    "creditsPlan": "Kortix Credits",
     "pickAmount": "Scegli sul web qualsiasi importo mensile. Membri illimitati condividono un unico pool di crediti.",
     "includes": "Include",
     "notNow": "Non ora",
@@ -1243,8 +1244,8 @@
   },
   "updateRequired": {
     "title": "Aggiornamento necessario",
-    "body": "Questa versione di Dosco non è più supportata. Aggiorna l'app per continuare.",
-    "bodyNoStore": "Questa versione di Dosco non è più supportata. Aggiorna l'app dall'App Store o da Google Play per continuare.",
+    "body": "Questa versione di Kortix non è più supportata. Aggiorna l'app per continuare.",
+    "bodyNoStore": "Questa versione di Kortix non è più supportata. Aggiorna l'app dall'App Store o da Google Play per continuare.",
     "button": "Aggiorna"
   },
   "invites": {
@@ -1320,9 +1321,9 @@
     "create": "Crea workspace",
     "newWorkspace": "Nuovo workspace",
     "createTitle": "Crea un workspace",
-    "createBody": "Un workspace è dove la tua azienda lavora con Dosco: persone, agenti e tutto ciò che creano.",
+    "createBody": "Un workspace è dove la tua azienda lavora con Kortix: persone, agenti e tutto ciò che creano.",
     "createOnWebTitle": "Crea un workspace sul web",
-    "createOnWebLine": "I workspace si creano su dosco.live.",
+    "createOnWebLine": "I workspace si creano su kortix.com.",
     "invitedHint": "Hai ricevuto un invito? Apri il link d'invito nella tua email, oppure chiedi a un amministratore di invitare {{email}}.",
     "yours": "Il tuo workspace",
     "openNamed": "Apri {{workspace}}",
@@ -1354,7 +1355,9 @@
     "name": "Nome del workspace",
     "billing": "Fatturazione",
     "billingAndMembers": "Fatturazione e membri",
-    "onWeb": "Su dosco.live",
+    "access": "Accesso al workspace",
+    "management": "Gestione",
+    "onWeb": "Su kortix.com",
     "members": "Membri",
     "git": "Git",
     "auditLog": "Registro di audit",
@@ -1368,12 +1371,14 @@
     "startFailure": {
       "sessionTitle": "La tua sessione è terminata",
       "sessionBody": "Accedi di nuovo per continuare.",
-      "unreachableTitle": "Impossibile raggiungere Dosco",
+      "unreachableTitle": "Impossibile raggiungere Kortix",
       "unreachableBody": "Controlla la connessione, poi riprova.",
       "serverTitle": "Impossibile aprire il tuo workspace",
       "serverBody": "Riprova, oppure apri un altro workspace.",
       "signInAgain": "Accedi di nuovo"
-    }
+    },
+    "restoreFailed": "Impossibile ripristinare questo spazio di lavoro",
+    "setUpFailed": "Impossibile configurare questo spazio di lavoro"
   },
   "artifacts": {
     "title": "Artefatti",
@@ -1386,7 +1391,8 @@
     },
     "type": {
       "doc": "Documento",
-      "html": "HTML"
+      "html": "HTML",
+      "file": "File"
     },
     "loadError": "Impossibile caricare gli artefatti.",
     "retry": "Riprova",
@@ -1425,6 +1431,60 @@
     "askAgent": "Chiedi all’IA",
     "askAgentRemove": "Rimuovi {{title}}",
     "askAgentLoadError": "Impossibile allegare «{{title}}». Toccalo per riprovare o rimuovilo.",
-    "askAgentLoading": "«{{title}}» è ancora in allegato. Invia di nuovo tra un attimo."
+    "askAgentLoading": "«{{title}}» è ancora in allegato. Invia di nuovo tra un attimo.",
+    "download": "Scarica",
+    "fileNoPreview": "Scarica il file per aprirlo su questo dispositivo."
+  },
+  "library": {
+    "title": "Libreria",
+    "search": "Cerca nella libreria",
+    "kindSection": "Tipo",
+    "showSection": "Mostra",
+    "kind": {
+      "all": "Tutti",
+      "doc": "Documenti",
+      "slides": "Slide",
+      "sheet": "Fogli",
+      "page": "Pagine",
+      "app": "App"
+    },
+    "empty": "La tua libreria è ancora vuota",
+    "emptyFiltered": "Nessun risultato",
+    "loadError": "Impossibile caricare la libreria.",
+    "openAppError": "Impossibile aprire questa app",
+    "clearFilter": "Mostra di nuovo tutto"
+  },
+  "versions": {
+    "title": "Versioni",
+    "heldTitle": "In attesa di una persona",
+    "heldAutomerge": "L'agente non può applicare da solo le modifiche alla configurazione.",
+    "historyTitle": "Tutte le versioni",
+    "current": "Attuale",
+    "noMessage": "Nessun messaggio",
+    "showMore": "Mostra altro",
+    "gitOnly": "Questo workspace tiene la sua configurazione in git. La sua cronologia sono i commit del repository.",
+    "loadFailed": "Impossibile caricare le versioni",
+    "detailFailed": "Impossibile caricare questa versione",
+    "filesChanged": "File modificati",
+    "status": {
+      "added": "Aggiunto",
+      "removed": "Rimosso",
+      "changed": "Modificato"
+    },
+    "restoreVersion": "Ripristina versione",
+    "revertVersion": "Annulla versione",
+    "restoreTitle": "Ripristinare questa versione?",
+    "restoreDescription": "La configurazione torna a questa versione, come una nuova versione. Ogni versione resta nell'elenco.",
+    "restoreConfirm": "Ripristina",
+    "revertTitle": "Annullare questa versione?",
+    "revertDescription": "Le sue modifiche vengono annullate nella configurazione attuale, come una nuova versione. Ogni versione resta nell'elenco.",
+    "revertConfirm": "Annulla",
+    "restoredToast": "Versione ripristinata",
+    "revertedToast": "Versione annullata",
+    "heldToast": "In attesa di una persona",
+    "noopToast": "Nessuna modifica",
+    "restoreFailed": "Impossibile ripristinare la versione",
+    "revertFailed": "Impossibile annullare la versione",
+    "openReviewHint": "Apre Review"
   }
 }

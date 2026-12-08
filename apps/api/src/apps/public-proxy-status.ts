@@ -1,44 +1,32 @@
 import { config, type SandboxProviderName } from '../config';
-import { aliasFrontendOrigins } from '../shared/domain-aliases';
+import { configuredCorsOrigins } from '../shared/domain-aliases';
+import { trustedWebOrigins } from '../shared/web-origins';
 import { escapeHtml } from '../shared/html';
 
-// The `frame-ancestors` directive for App responses. It decides which origins
-// may embed an App in an iframe — the dashboard's App preview does exactly this.
-// Managed cloud embeds from dosco.live; a SELF-HOST box embeds from the
-// operator's OWN frontend origin (e.g. https://sampleco.dosco.live), which is
-// NOT dosco.live, so the browser would block the preview. Build the allowlist
-// dynamically to ALWAYS include the configured frontend origin (config.FRONTEND_URL)
-// plus a wildcard for its domain, so the preview frames reliably on any
-// self-host domain. Falls back to the managed base list if FRONTEND_URL is
-// unset/invalid.
+// The `frame-ancestors` directive for App responses on a Kortix App host. It
+// decides which origins may embed an App in an iframe: the Kortix web app,
+// whose dashboard previews Apps, as exact origins. That is every origin CORS
+// trusts (the cloud and local web app origins, CORS_ALLOWED_ORIGINS, a
+// self-host's alias domains) plus FRONTEND_URL. Never a wildcard such as
+// `https://*.kortix.com` or `*.<self-host domain>`: every tenant's App and
+// sandbox preview is served under that domain, and a wildcard would let one
+// tenant frame another tenant's App. Kept in step with APP_FRAME_ANCESTORS in
+// infra/cloudflare/workers/apps-router/worker.mjs.
 export function appFrameAncestors(): string {
-  const parts = new Set<string>([
-    "'self'",
-    'https://dosco.live',
-    'https://*.dosco.live',
-    'http://localhost:*',
-    'http://127.0.0.1:*',
-  ]);
-  try {
-    const u = new URL(config.FRONTEND_URL);
-    const host = u.hostname.toLowerCase();
-    const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
-    // localhost/127.0.0.1 are already covered by the wildcard entries above; only
-    // a real self-host domain needs adding.
-    if ((u.protocol === 'https:' || u.protocol === 'http:') && !isLocal) {
-      parts.add(u.origin);
-      // Also allow any sibling subdomain of the operator's registrable-ish
-      // domain (drop the leftmost label): sampleco.dosco.live -> *.dosco.live.
-      const labels = host.split('.');
-      if (labels.length >= 3 && !/^\d+$/.test(labels[labels.length - 1])) {
-        parts.add(`${u.protocol}//*.${labels.slice(1).join('.')}`);
-      }
+  const parts = new Set<string>(["'self'"]);
+  for (const value of [...trustedWebOrigins(configuredCorsOrigins()), config.FRONTEND_URL ?? '']) {
+    try {
+      const url = new URL(value);
+      const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+      // A local origin is covered by the any-port sources below.
+      if (!local && (url.protocol === 'https:' || url.protocol === 'http:')) parts.add(url.origin);
+    } catch {
+      // Not a URL: nothing to allow.
     }
-  } catch {
-    // FRONTEND_URL missing/invalid — the managed base list above still applies.
   }
-  // Self-host alias domains serve the same web app, which embeds Apps too.
-  for (const origin of aliasFrontendOrigins()) parts.add(origin);
+  // A local web app on any port (development).
+  parts.add('http://localhost:*');
+  parts.add('http://127.0.0.1:*');
   return 'frame-ancestors ' + [...parts].join(' ');
 }
 
@@ -94,37 +82,37 @@ const PUBLIC_STATUS_COPY: Record<PublicAppStatus, {
   },
   queued: {
     title: 'Deployment queued',
-    message: 'Dosco will start this deployment shortly.',
+    message: 'Kortix will start this deployment shortly.',
     code: 'app_deployment_queued',
     progress: true,
   },
   validating: {
     title: 'Validating your App',
-    message: 'Dosco is checking the source and deployment configuration.',
+    message: 'Kortix is checking the source and deployment configuration.',
     code: 'app_deployment_validating',
     progress: true,
   },
   building: {
     title: 'Building your App',
-    message: 'Dosco is producing an immutable runtime image.',
+    message: 'Kortix is producing an immutable runtime image.',
     code: 'app_deployment_building',
     progress: true,
   },
   provisioning: {
     title: 'Provisioning your App',
-    message: 'Dosco is creating the machine for this App.',
+    message: 'Kortix is creating the machine for this App.',
     code: 'app_deployment_provisioning',
     progress: true,
   },
   checking: {
     title: 'Checking readiness',
-    message: 'Dosco is waiting for the App to accept traffic.',
+    message: 'Kortix is waiting for the App to accept traffic.',
     code: 'app_deployment_checking',
     progress: true,
   },
   ready: {
     title: 'Activating your App',
-    message: 'The deployment is ready. Dosco is assigning stable traffic.',
+    message: 'The deployment is ready. Kortix is assigning stable traffic.',
     code: 'app_deployment_activating',
     progress: true,
   },
@@ -136,21 +124,21 @@ const PUBLIC_STATUS_COPY: Record<PublicAppStatus, {
   },
   unfunded: {
     title: 'App paused',
-    message: 'This Dosco account cannot start compute right now. The owner can restore it in Billing.',
+    message: 'This Kortix account cannot start compute right now. The owner can restore it in Billing.',
     code: 'app_account_unfunded',
     progress: false,
     httpStatus: 402,
   },
   capacity: {
     title: 'App paused',
-    message: 'This account is already running its maximum number of Apps. The owner can stop one in Dosco Apps.',
+    message: 'This account is already running its maximum number of Apps. The owner can stop one in Kortix Apps.',
     code: 'app_concurrency_limit',
     progress: false,
     httpStatus: 429,
   },
   failed: {
     title: 'Deployment failed',
-    message: 'Open Dosco Apps or run kortix apps logs to inspect the deployment.',
+    message: 'Open Kortix Apps or run kortix apps logs to inspect the deployment.',
     code: 'app_deployment_failed',
     progress: false,
   },
@@ -231,14 +219,14 @@ export function appPublicStatusResponse(
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${refresh}<title>${documentTitle}</title>
 <style>${PROXY_PAGE_TOKENS}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--background);color:var(--foreground);font:14px/1.5 var(--font-sans)}.card{width:min(100%,420px);padding:24px;border:1px solid var(--border);border-radius:12px;background:var(--card)}.mark{display:flex;align-items:center;gap:9px;margin-bottom:28px;font-weight:600}.symbol{display:block;width:auto}.state{display:flex;align-items:center;gap:9px;color:var(--muted-foreground);font-size:12px}.dot{width:8px;height:8px;border-radius:999px;background:var(--${copy.progress ? 'kortix-yellow' : 'kortix-red'})${copy.progress ? ';animation:pulse 1.4s ease-in-out infinite' : ''}}h1{margin:12px 0 6px;font-size:20px;line-height:1.25;letter-spacing:-.02em}p{margin:0;color:var(--muted-foreground)}code{font:12px var(--font-mono)}@keyframes pulse{50%{opacity:.35;transform:scale(.8)}}@media(prefers-reduced-motion:reduce){.dot{animation:none}}</style></head>
-<body><main class="card"><div class="mark">${PROXY_PAGE_SYMBOL}Dosco Apps</div><div class="state"><span class="dot"></span>${escapeHtml(status)}</div><h1>${heading}</h1><p>${escapeHtml(copy.message)}</p></main></body></html>`, {
+<body><main class="card"><div class="mark">${PROXY_PAGE_SYMBOL}Kortix Apps</div><div class="state"><span class="dot"></span>${escapeHtml(status)}</div><h1>${heading}</h1><p>${escapeHtml(copy.message)}</p></main></body></html>`, {
     status: httpStatus,
     headers,
   });
 }
 
 export function appPublicUnavailableResponse(
-  request = new Request('https://apps.dosco.live/'),
+  request = new Request('https://apps.kortix.com/'),
   app: { name: string } = { name: 'App' },
 ): Response {
   return appPublicStatusResponse(request, app, { status: 'starting' });
@@ -261,22 +249,16 @@ export function appColdStartUpstreamResponse(
 }
 
 /**
- * Does this upstream answer mean the runtime is gone rather than the App being
- * broken?
- *
- * A provider edge answers for a sandbox it can still see, so a dead runtime
- * arrives as an ORDINARY RESPONSE rather than as a connection error — which is
- * why this check exists at all, and why the shape of it matters per provider.
+ * Did a provider's ingress answer for a stopped box? Provider-specific shapes
+ * belong here; the caller then shows the normal stopped-App page instead of a
+ * raw upstream error.
  */
 export function appProviderStoppedResponse(
   provider: SandboxProviderName,
   status: number,
   body: string,
 ): boolean {
-  if (provider === 'daytona') {
-    return status === 400 && (
-      body.includes('no IP address found') || body.includes('failed to get runner info')
-    );
-  }
+  void provider; void status; void body;
   return false;
 }
+

@@ -1,17 +1,9 @@
 # The Convex template: data, server logic, realtime
 
-A Convex backend is a plain App made from the `convex` template: the
-self-hosted Convex backend image (pinned by digest), its data on a volume, two
-services, and an admins-only dashboard App shown as a tab of it. Nothing about it is
-special to Dosco: every command here works for any App.
-
-Why two Apps: the backend and the dashboard are two different images, and a
-App runs one image. The Apps page shows them as one: the dashboard is
-the backend's Dashboard tab. The backend runs 24/7 with its volume; the
-dashboard sleeps when idle.
-
-It gives the workspace a transactional database, TypeScript server functions,
-realtime queries, file storage, schedules and search, with Dosco sign-in.
+The `convex` template creates ordinary Apps: a digest-pinned self-hosted backend
+(transactional database, TypeScript functions, realtime, files, schedules, search, Kortix sign-in)
+and an admins-only dashboard tab. Two images require two Apps. The backend runs 24/7
+with a volume and two services; the dashboard sleeps when idle. Standard App commands apply.
 
 ## Launch
 
@@ -56,7 +48,7 @@ The files `launch` writes (a file that already exists is yours: kept):
 | File | What it does |
 | --- | --- |
 | `apps/backend/dashboard/Dockerfile` | `FROM` Convex's dashboard image (pinned by digest), `ENV BACKEND=backend`, copies `start.js`. |
-| `apps/backend/dashboard/start.js` | Runs Convex's dashboard on port 6792. On the App's port 6791 it serves `/` as a page that frames the dashboard and answers its `dashboard-credentials-request` (Convex's embedding protocol) with the admin key; every other path goes to the dashboard. If the dashboard exits, the machine exits and Dosco restarts it. |
+| `apps/backend/dashboard/start.js` | Runs Convex's dashboard on port 6792. On the App's port 6791 it serves `/` as a page that frames the dashboard and answers its `dashboard-credentials-request` (Convex's embedding protocol) with the admin key; every other path goes to the dashboard. If the dashboard exits, the machine exits and Kortix restarts it. |
 
 Both services of `backend` are `public` on purpose: Convex enforces sign-in in its
 functions (`requireMember`, sign-in.md). The dashboard is workspace admins only,
@@ -70,10 +62,15 @@ signed in, with no click.
 Its dashboard block runs an image with shell plumbing (or asks for the admin
 key and shows as its own card). Bring it up to date:
 
-1. Get the two files: run
-   `kortix apps launch --template convex --no-deploy` in a scratch
-   directory and copy `apps/backend/dashboard/` into the workspace, or copy them
-   from this skill's template source.
+1. Get the two files. `launch` writes them and keeps a file that is already
+   there. Move the old folder aside first:
+   `SRC=$(kortix apps source backend); mv "$SRC/dashboard" "$SRC/dashboard.old"`,
+   then run `kortix apps launch --template convex --no-deploy` in a scratch
+   directory outside the project folder (its `kortix.yaml` is throwaway; inside
+   the project folder `launch` is refused). With the project folder live,
+   `launch` writes the files to `$SRC/dashboard/`. Otherwise it writes them to
+   `apps/backend/dashboard/` of the scratch directory: copy that folder to
+   `$SRC/dashboard/`. Check `$SRC/dashboard/`, and remove `dashboard.old`.
 2. Replace the `backend-dashboard` block with the block above, and add
    `display: { preview: none }` to the `backend` block if it is missing.
 3. Write the key without printing it:
@@ -81,36 +78,34 @@ key and shows as its own card). Bring it up to date:
 4. Deploy the dashboard: `kortix apps deploy --manifest-app backend-dashboard`.
    The backend needs no redeploy.
 
-## The split
+## Code layout
 
-The UI is a static App (SPA). Every piece of server logic lives in the backend:
-queries, mutations, actions (external APIs, npm, Node), HTTP actions (REST
-endpoints, webhooks on the `site` URL), crons and scheduled jobs. Do not put
-server code in the UI App.
-
-## Where the code lives
-
-The workspace repo, one directory per App, named after its slug:
-`apps/backend/package.json` + `apps/backend/convex/`. Versioned, reviewed, available to
-every session.
+Keep backend code in `package.json` + `convex/` of the App's source folder (`SRC=$(kortix apps source backend)`: `apps/backend` in the checkout, `Apps/backend` in the project folder) for review and reuse across sessions. Edit there. Install, codegen and push run in the stage folder (`BUILD=$(kortix apps stage backend)`, a copy outside the checkout when the source is in the project folder), never in the project folder: `node_modules` would fill a folder every session mounts (SKILL.md, "Where the code lives").
+The UI is a static SPA. All server logic belongs here: queries, mutations, actions
+(external APIs/npm/Node), HTTP actions (REST/webhooks on `site`), crons and scheduled jobs.
 
 ## The loop: six steps
 
-Every task on the backend runs these six steps in order. Skip none: step 3
-keeps you from breaking what exists, and step 5 is the proof.
+Run all six steps in order: discover existing behavior before editing; verify beyond push output.
 
 If the App's URL is on `*.apps.localhost`, the workspace runs on a developer's
-local Dosco stack, which this sandbox cannot reach. Write the change, say the
+local Kortix stack, which this sandbox cannot reach. Write the change, say the
 App is unreachable from here, and give the user the commands to run.
 
-**1. Install** (once per App directory):
+**1. Install** (once per App; the stage folder keeps `node_modules` between runs):
 
 ```sh
-mkdir -p apps/backend && cd apps/backend
+SRC=$(kortix apps source backend) && mkdir -p "$SRC"   # from the checkout: source and stage find kortix.yaml only there
+BUILD=$(kortix apps stage backend) && cd "$BUILD"
 npm init -y >/dev/null && npm install convex@1.46.0 @kortix/sdk
 npm install -D typescript @types/node
 npx convex ai-files install             # Convex's agent rules and skills (below)
+cp package.json package-lock.json "$SRC"/
 ```
+
+`npm init` writes `package.json` into `$BUILD`: the `cp` puts it in the source
+folder, so the next `stage` keeps it. A file only in `$BUILD` is lost at the
+next `stage`.
 
 Read `convex/_generated/ai/guidelines.md` before your first change. Keep
 `convex` at the version the template pins (1.46.0): a newer CLI can need
@@ -127,9 +122,21 @@ kortix apps auth-env backend | while IFS='=' read -r k v; do printf '%s' "$v" | 
 npx convex codegen --init                   # once: convex/tsconfig.json and convex/_generated
 ```
 
+The `export` lines hold only in the shell that ran them. When each bash call
+starts a new shell, put the two variables before each command that runs
+`npx convex`, as the steps `launch` prints do:
+`CONVEX_SELF_HOSTED_URL='<backend URL>' CONVEX_SELF_HOSTED_ADMIN_KEY="$BACKEND_ADMIN_KEY" npx convex deploy -y`.
+`<backend URL>` is the App's URL (`kortix apps show backend --json`, field
+`.app.url`). Replace it before you run the line. Keep it single-quoted: a
+placeholder left in without quotes makes the shell run `<` and `>` as
+redirections.
+
+Copy `convex/tsconfig.json` to `$SRC/convex/` too. `convex/_generated` is
+regenerated: run `npx convex codegen` after each `stage`.
+
 `auth-env` sets `KORTIX_AUTH_ISSUER`, `KORTIX_AUTH_AUDIENCE` and
 `KORTIX_AUTH_JWKS` (the key set as a `data:` URL) on the Convex deployment, so
-`convex/auth.config.ts` (sign-in.md) verifies Dosco tokens. TypeScript 7 loads
+`convex/auth.config.ts` (sign-in.md) verifies Kortix tokens. TypeScript 7 loads
 no `@types` package by default: add `"types": ["node"]` to `compilerOptions`
 in `convex/tsconfig.json`.
 
@@ -143,12 +150,15 @@ npx convex env list --names-only            # env var names; never print the val
 kortix apps machines backend                # the machine: state, release, volume
 ```
 
-Read the code in `apps/backend/convex/` too. When the deployed functions and the
+Read the code in `convex/` of the source folder too. When the deployed functions and the
 repo code differ, ask the user which one is current.
 
-**4. Change.** Edit the code, then push it and the data:
+**4. Change.** Edit the code in `$SRC`. Stage it again from the checkout (the
+stage folder holds no `kortix.yaml`), then push the functions and the data from
+`$BUILD`:
 
 ```sh
+BUILD=$(cd /workspace && kortix apps stage backend) && cd "$BUILD" && npx convex codegen
 npx convex deploy -y                                           # functions, schema, indexes
 npx convex env set SOME_API_BASE https://api.example.com       # a secret: omit the value, pipe it in on stdin
 npx convex run tasks:create '{"title":"…"}'                     # run a function as admin
@@ -179,7 +189,7 @@ Dashboard, or a direct link:
 kortix apps access-link backend-dashboard --json # access_session.url, valid 5 minutes
 ```
 
-Commit the Convex code on the session branch like any other code.
+Flag off: commit the Convex code on the session branch like any other code. Flag on: the source folder is live; there is nothing to commit.
 
 ## Convex's own agent material
 
@@ -210,7 +220,7 @@ storage, search, migrations): convex-patterns.md.
 - The volume outlives every release and every machine. A redeploy (`rolling`)
   stops the old machine, detaches the volume and mounts it on the new one:
   seconds of downtime, no data loss. A hard kill of the machine or its host
-  loses no acknowledged write (measured in testing, 2026-10-10: 0 of 27
+  loses no acknowledged write (measured on Platinum, 2026-10-10: 0 of 27
   crash cycles lost data).
 - Run **one** machine. Scaling the group above 1 gives each machine its own,
   empty volume: two independent databases behind one URL.
@@ -252,5 +262,5 @@ the live data goes back to the snapshot.
 ## Delete
 
 `kortix apps delete backend --yes` removes the machines and images. Its volumes keep
-a final snapshot for 7 days, then Dosco purges them. To keep the data,
+a final snapshot for 7 days, then Kortix purges them. To keep the data,
 `npx convex export --include-file-storage` first.

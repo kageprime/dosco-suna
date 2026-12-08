@@ -91,4 +91,8 @@ export interface UpstreamDescriptor {
    * `kind: 'google-cloudcode'`; every other kind ignores it.
    */
   project?: string;
+  // Set when the request's account keeps its data inside this boundary (the
+  // EU). Dispatch never moves an EU endpoint out of it: a Bedrock
+  // inference-profile retry on an `eu-*` endpoint tries only `eu.`, never `global.`.
+  dataBoundary?: 'eu';
 }

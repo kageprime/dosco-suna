@@ -34,16 +34,12 @@ import { bootServices, draining, markSchemaReady, prepareProcess, shutdown } fro
 import { ensureSchema } from './ensure-schema';
 import { logger } from './lib/logger';
 import { describeEmailChain } from './lib/email/transport';
-import { primeDaytonaRateLimitClassifier } from './shared/daytona-rate-limit';
-import { primeDaytonaTransientClassifier } from './shared/daytona-transient';
 import { primeComposioTransientClassifier } from './shared/composio-transient';
 import { eventLoopLagMs } from './replica/event-loop-lag';
 import { captureServer } from './shared/drain';
 import { runsSingletonWorkers } from './shared/leader-election';
 import { onJobReport } from './worker/runtime/heartbeat';
 
-void primeDaytonaRateLimitClassifier();
-void primeDaytonaTransientClassifier();
 void primeComposioTransientClassifier();
 
 // A worker that would never join the election must not report ready: the

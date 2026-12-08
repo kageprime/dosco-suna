@@ -93,7 +93,7 @@ export function createDbAdmission({ max, waitMs, onWait, onReject }: DbAdmission
   };
 }
 
-const POOL_MAX = config.DB_POOL_MAX || DEFAULT_DB_POOL_MAX;
+const POOL_MAX = Number(config.DB_POOL_MAX) || DEFAULT_DB_POOL_MAX;
 const admission = createDbAdmission({
   max: POOL_MAX - DB_ADMISSION_RESERVE,
   waitMs: config.DB_ADMISSION_WAIT_MS || DB_ADMISSION_WAIT_MS,

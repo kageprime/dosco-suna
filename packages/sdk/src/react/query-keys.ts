@@ -343,6 +343,15 @@ export const qk = {
      * `['project-config', id]` key.
      */
     config: (id: string) => [...qk.project.scope(id), 'config'] as const,
+    /** Every config version read (`/config/versions*`): the paged list and each version. A sibling of `config`, never under it. */
+    configVersions: (id: string) => [...qk.project.scope(id), 'config-versions'] as const,
+    /** `listConfigVersions` pages (`useConfigVersions`): one slot per page size. */
+    configVersionPages: (id: string, limit: number | undefined) =>
+      [...qk.project.configVersions(id), 'pages', limit ?? null] as const,
+    /** `getConfigVersion` — one version with its files and diff. */
+    configVersion: (id: string, versionId: string) => [...qk.project.configVersions(id), 'version', versionId] as const,
+    /** The git export of the config (`/config/export`), a sibling of `configVersions`. */
+    configExport: (id: string) => [...qk.project.scope(id), 'config-export'] as const,
     /**
      * `getProjectModelPicker`, `GET /projects/:id/model-picker` — the compact,
      * connection-aware model catalog. LIVE: `useProjectModels` (`use-project-
@@ -506,6 +515,9 @@ export const qk = {
     /** `listSessionPrompts` — the session's server-side prompt inbox. */
     sessionPrompts: (id: string, sessionId: string) =>
       [...qk.project.session(id, sessionId), 'prompts'] as const,
+    /** `session(pid, sid).computerStatus()` — whether the session has the person's own computer. */
+    sessionComputer: (id: string, sessionId: string) =>
+      [...qk.project.session(id, sessionId), 'computer'] as const,
     /** `getSessionTurn` — server truth about the turns running right now. */
     sessionTurn: (id: string, sessionId: string) =>
       [...qk.project.session(id, sessionId), 'turn'] as const,
@@ -563,6 +575,8 @@ export const qk = {
     appEvents: (id: string, appId: string) => [...qk.project.apps(id), appId, 'events'] as const,
     /** Machines of one App (capability `machines`). */
     appMachines: (id: string, appId: string) => [...qk.project.apps(id), appId, 'machines'] as const,
+    /** Custom domains of one App (capability `custom_domains`). */
+    appDomains: (id: string, appId: string) => [...qk.project.apps(id), appId, 'domains'] as const,
     /** Volumes of one App (capability `volumes`). */
     appVolumes: (id: string, appId: string) => [...qk.project.apps(id), appId, 'volumes'] as const,
     /** Snapshots of one volume (capability `snapshots`). */
@@ -595,6 +609,21 @@ export const qk = {
     /** `listProjectTriggerRuns` pages — every run of the project, one slot per status filter. */
     projectTriggerRuns: (id: string, status?: string | null) =>
       [...qk.project.triggers(id), 'project-runs', status ?? 'all'] as const,
+
+    /** The workspace event log: the prefix of every read below, so an emit refreshes them all. */
+    workspaceEvents: (id: string) => [...qk.project.scope(id), 'workspace-events'] as const,
+    /** `listWorkspaceEvents` pages for one filter (`filter` is its stable string form). */
+    workspaceEventList: (id: string, filter: string) =>
+      [...qk.project.workspaceEvents(id), 'list', filter] as const,
+    /** `getWorkspaceEvent` — one event with its causes, effects, runs and sessions. */
+    workspaceEvent: (id: string, eventId: string) =>
+      [...qk.project.workspaceEvents(id), 'event', eventId] as const,
+    /** `listWorkspaceEventTypes` — the types seen, with counts, for one prefix. */
+    workspaceEventTypes: (id: string, prefix: string) =>
+      [...qk.project.workspaceEvents(id), 'types', prefix] as const,
+    /** `listWorkspaceEventCatalog` — every event type the workspace can listen to, by source. */
+    workspaceEventCatalog: (id: string) =>
+      [...qk.project.workspaceEvents(id), 'catalog'] as const,
 
     /** Every conversation read of a project (flag `agent_rooms`): the prefix of
      *  the keys below, so a post or a read refreshes the list, the unread
@@ -719,6 +748,29 @@ export const qk = {
     goal: (id: string, goalId: string) => [...qk.project.goals(id), 'goal', goalId] as const,
     /** `listProjectGoalEvents` — one goal's audit trail. */
     goalEvents: (id: string, goalId: string) => [...qk.project.goals(id), 'events', goalId] as const,
+    /** Every Bot read of a project (flag `kortix_bot`). Each key below starts with it. */
+    bots: (id: string) => [...qk.project.scope(id), 'bots'] as const,
+    /** Both `listBots` lists (with and without archived). A Bot write invalidates it. */
+    botLists: (id: string) => [...qk.project.bots(id), 'list'] as const,
+    /** `listBots`, without (`false`) or with (`true`) the archived Bots. */
+    botList: (id: string, archived: boolean) => [...qk.project.botLists(id), archived ? 'archived' : 'active'] as const,
+    /** `getBot` — one Bot. A leaf: invalidating it leaves its chat, runs, inbox and channels alone. */
+    bot: (id: string, botId: string) => [...qk.project.bots(id), 'bot', botId] as const,
+    /** `openBotChat` — the one chat of a Bot, shared by everyone who uses it. */
+    botChat: (id: string, botId: string) => [...qk.project.bots(id), 'chat', botId] as const,
+    /** `listBotRuns` — one Bot's runs. */
+    botRuns: (id: string, botId: string) => [...qk.project.bots(id), 'runs', botId] as const,
+    /** `listBotInbox` — one Bot's inbox; with a status, that filter of it (under the unfiltered key). */
+    botInbox: (id: string, botId: string, status?: string) =>
+      status
+        ? ([...qk.project.bots(id), 'inbox', botId, status] as const)
+        : ([...qk.project.bots(id), 'inbox', botId] as const),
+    /** `listBotChannels` — the Channels one Bot is a member of. */
+    botChannels: (id: string, botId: string) => [...qk.project.bots(id), 'channels', botId] as const,
+    /** `listBotMembers` — the people and groups one Bot is shared with. */
+    botMembers: (id: string, botId: string) => [...qk.project.bots(id), 'members', botId] as const,
+    /** `listBotImessageHandles` — the caller's phone numbers and emails paired with one Bot and whether iMessage is available. */
+    botImessageHandles: (id: string, botId: string) => [...qk.project.bots(id), 'imessage-handles', botId] as const,
     /** `listWorkspaceEvalSuites` — the `evals:` suites of kortix.yaml. Every eval key starts with it. */
     evals: (id: string) => [...qk.project.scope(id), 'evals'] as const,
     /** `listWorkspaceEvalJobs`, filtered by suite (`''`: every suite). */
@@ -729,13 +781,13 @@ export const qk = {
     evalTrial: (id: string, jobId: string, trialId: string) => [...qk.project.evalJob(id, jobId), 'trial', trialId] as const,
     /** `listWorkspaceEvalTasks` of a suite. */
     evalTasks: (id: string, suite: string) => [...qk.project.evals(id), 'tasks', suite] as const,
-    /** Every calendar key starts with it (flag `calendar`). */
+    /** @deprecated The calendar was removed (2026-12-04). Every calendar key starts with it. Removed in the next major. */
     calendar: (id: string) => [...qk.project.scope(id), 'calendar'] as const,
-    /** `listWorkspaceCalendarItems` of one window and filter (`key`: the query as a string). */
+    /** @deprecated The calendar was removed (2026-12-04). `listWorkspaceCalendarItems` of one window and filter. Removed in the next major. */
     calendarItems: (id: string, key: string) => [...qk.project.calendar(id), 'items', key] as const,
-    /** `getWorkspaceCalendarItem` — one item and its comments. */
+    /** @deprecated The calendar was removed (2026-12-04). `getWorkspaceCalendarItem`. Removed in the next major. */
     calendarItem: (id: string, itemId: string) => [...qk.project.calendar(id), 'item', itemId] as const,
-    /** `listWorkspaceCalendarPeople` — who can be assigned or mentioned. */
+    /** @deprecated The calendar was removed (2026-12-04). `listWorkspaceCalendarPeople`. Removed in the next major. */
     calendarPeople: (id: string) => [...qk.project.calendar(id), 'people'] as const,
     /** `listSessionReminders` — `GET /projects/:id/sessions/:sid/reminders`. */
     sessionReminders: (id: string, sessionId: string) =>

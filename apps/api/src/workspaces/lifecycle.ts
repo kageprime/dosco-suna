@@ -1,3 +1,4 @@
+import { assertGitHostingSourceDeletable } from '../shared/git-hosting-dependency';
 /**
  * The workspace lifecycle (design.md §3.1 K2, §3.2 C1, C2, C5): the workspace
  * lifecycle IS the account lifecycle.
@@ -150,6 +151,7 @@ async function bustIamCache(accountId: string): Promise<void> {
  * answers its scheduled date again. Authorization is the caller's.
  */
 export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUserId: string }): Promise<CloseWorkspaceResult> {
+  await assertGitHostingSourceDeletable({ projectId: input.workspaceId });
   const record = await getWorkspace(input.workspaceId);
   if (!record) throw notFound(input.workspaceId);
   if (record.lifecycle === 'closing' && record.deletionScheduledFor) {
@@ -163,6 +165,9 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
     if (record.projectId) await archiveProjectRow(record.projectId, record.accountId);
     // The account may now be one workspace: give its expand rows the id.
     await db.execute(sql`SELECT kortix.workspace_fill_account(${record.accountId}::uuid)`);
+    // Its session credentials are revoked: the boxes that hold its project folder follow now.
+    const projectId = record.projectId;
+    if (projectId) await import('../drives/service').then(({ followAccessChange }) => followAccessChange({ projectId }));
     return { mode: 'archived_project' };
   }
 
@@ -172,6 +177,7 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
   try {
     requestId = await withDbTransaction(async () => {
       if (record.projectId) await lockProjectRow(record.projectId);
+      await assertGitHostingSourceDeletable({ projectId: record.projectId ?? undefined, accountId: record.accountId });
       const [request] = await db
         .insert(accountDeletionRequests)
         .values({
@@ -208,6 +214,9 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
   }
 
   await afterClose(record, requestId);
+  // A closing workspace denies every session credential, and the close revoked
+  // them: the boxes that hold its project folder follow now.
+  await import('../drives/service').then(({ followAccessChange }) => followAccessChange({ accountId: record.accountId }));
   return { mode: 'closed', deletionScheduledFor: scheduledFor };
 }
 
@@ -220,6 +229,7 @@ export async function closeWorkspace(input: { workspaceId: WorkspaceId; actorUse
  */
 export async function archiveProjectRow(projectId: string, accountId: string): Promise<typeof projects.$inferSelect | undefined> {
   return withDbTransaction(async () => {
+    await assertGitHostingSourceDeletable({ projectId });
     const now = new Date();
     const [archived] = await db
       .update(projects)

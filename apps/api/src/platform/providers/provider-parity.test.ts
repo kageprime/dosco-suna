@@ -1,6 +1,6 @@
 /**
  * Cross-cutting parity guard: every ProviderName must be wired into every
- * shared subsystem — the runtime registry, its compute rate card, the App
+ * shared subsystem â€” the runtime registry, its compute rate card, the App
  * runtime contract, the snapshot-build adapter registry, and network-boundary
  * delivery. Written so that adding another provider without wiring it into one
  * of those places fails a test here instead of silently under-covering it in
@@ -11,8 +11,8 @@
  * whether a provider exposed a credential edge, and nothing enforced that the
  * branch stayed capability-based: a provider-name early return in the mode
  * resolver left the entire repo suite green while the feature disappeared for
- * that provider. There is no branch left to corrupt — one
- * mechanism serves every provider — so what is pinned now is the
+ * that provider. There is no branch left to corrupt â€” one
+ * mechanism serves every provider â€” so what is pinned now is the
  * absence: no provider may grow a credential edge of its own again.
  */
 import { describe, expect, test } from 'bun:test';
@@ -22,10 +22,7 @@ process.env.SUPABASE_URL = 'http://127.0.0.1:54321';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role';
 process.env.API_KEY_SECRET = 'test-api-key-secret';
 process.env.TUNNEL_SIGNING_SECRET = 'test-tunnel-signing-secret';
-process.env.ALLOWED_SANDBOX_PROVIDERS = 'platinum,daytona,e2b';
-process.env.DAYTONA_API_KEY = 'daytona_test_key';
-process.env.DAYTONA_SERVER_URL = 'https://app.daytona.io/api';
-process.env.DAYTONA_TARGET = 'us';
+process.env.ALLOWED_SANDBOX_PROVIDERS = 'platinum,e2b';
 process.env.PLATINUM_API_KEY = 'pt_test_key';
 process.env.PLATINUM_API_URL = 'https://api.platinum.test';
 process.env.E2B_API_KEY = 'e2b_test_key';
@@ -41,11 +38,13 @@ const { SANDBOX_TEMPLATE_PROVIDERS } = await import('../../snapshots/provider-co
 
 describe('sandbox provider parity across shared subsystems', () => {
   test('config.KNOWN_PROVIDERS is the single canonical provider list every other list must match', () => {
-    expect(KNOWN_PROVIDERS).toEqual(['platinum', 'daytona', 'e2b']);
+    expect(KNOWN_PROVIDERS).toEqual(['platinum', 'e2b']);
     expect(new Set(SANDBOX_TEMPLATE_PROVIDERS)).toEqual(new Set(KNOWN_PROVIDERS));
+    // A removed provider has no runtime to construct.
+    expect(() => getProvider('daytona' as never)).toThrow();
   });
 
-  for (const name of ['platinum', 'daytona', 'e2b'] as const) {
+  for (const name of KNOWN_PROVIDERS) {
     test(`${name}: runtime registry constructs a provider implementing the full contract`, () => {
       const provider = getProvider(name);
       expect(provider.name).toBe(name);
@@ -89,13 +88,13 @@ describe('sandbox provider parity across shared subsystems', () => {
     test(`${name}: delivers an egress-enforced secret through the one shared mechanism`, () => {
       // Platinum credentials are configured by the env block at the top of this
       // file, so a lingering Platinum-only branch would still be reachable here
-      // — which is what makes the absence assertion below meaningful.
+      // â€” which is what makes the absence assertion below meaningful.
       expect(config.isPlatinumEnabled()).toBe(true);
 
       const provider = getProvider(name);
       // No provider registers credentials anywhere. The value is substituted by
-      // the broker route per request and never leaves the API, on platinum
-      // and daytona alike. A provider that grows a `syncNetworkBoundary` again
+      // the broker route per request and never leaves the API, on every
+      // provider. A provider that grows a `syncNetworkBoundary` again
       // reintroduces the split this test exists to prevent.
       expect('syncNetworkBoundary' in provider).toBe(false);
     });
@@ -108,7 +107,7 @@ describe('sandbox provider parity across shared subsystems', () => {
     // Walks the prototype chain: these are classes, so the methods live on the
     // prototype and `Object.keys` on the instance would report [] for anything
     // and prove nothing.
-    const surface = (name: 'platinum' | 'daytona', needle: string) => {
+    const surface = (name: (typeof KNOWN_PROVIDERS)[number], needle: string) => {
       const keys = new Set<string>();
       for (
         let o: object | null = getProvider(name) as unknown as object;
@@ -121,7 +120,7 @@ describe('sandbox provider parity across shared subsystems', () => {
     };
 
     // Positive control: the walk really does see prototype methods.
-    for (const name of ['platinum', 'daytona'] as const) {
+    for (const name of KNOWN_PROVIDERS) {
       expect(surface(name, 'resolveingress')).toEqual(['resolveIngress']);
       expect(surface(name, 'networkboundary')).toEqual([]);
     }

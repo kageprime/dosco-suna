@@ -27,7 +27,12 @@ import {
 } from '@/lib/supabase/middleware-identity';
 import { SESSION_ENDED_COOKIE, SESSION_ENDED_REASON } from '@/lib/auth/session-expiry';
 import { readUnverifiedSession } from '@/lib/supabase/session-cookie';
-import { authCookieOptions, hasPanelMarker, panelAuthUrl } from '@/lib/supabase/panel-cookies';
+import { hasPanelMarker, panelAuthUrl } from '@/lib/supabase/panel-cookies';
+import {
+  requestIsHttps,
+  sessionCookieOptions,
+  sessionPresenceWrite,
+} from '@/lib/supabase/session-cookie-options';
 import { redirectPreservingCookies } from '@/lib/supabase/redirect-preserving-session';
 import { createServerClient } from '@supabase/ssr';
 import type { NextRequest } from 'next/server';
@@ -40,38 +45,14 @@ type Locale = (typeof locales)[number];
 // param (Server Actions, Route Handlers). See i18n/request.ts.
 const NEXT_INTL_LOCALE_HEADER = 'X-NEXT-INTL-LOCALE';
 
-// Bound Supabase network hops inside Edge Middleware (JWKS cold fetch / GoTrue)
-// so a stalled Supabase endpoint cannot exhaust Vercel's invocation budget (504).
-const SUPABASE_MIDDLEWARE_FETCH_TIMEOUT_MS = 2_500;
-
-const boundedSupabaseFetch = Object.assign(
-  function boundedSupabaseFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    const controller = new AbortController();
-    const callerSignal = init?.signal ?? (typeof Request !== 'undefined' && input instanceof Request ? input.signal : undefined);
-    const onCallerAbort = () => controller.abort(callerSignal?.reason);
-    if (callerSignal?.aborted) {
-      controller.abort(callerSignal.reason);
-    } else if (callerSignal) {
-      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-    }
-    const timer = setTimeout(
-      () => controller.abort(new Error('Supabase edge request timed out')),
-      SUPABASE_MIDDLEWARE_FETCH_TIMEOUT_MS,
-    );
-    return fetch(input, { ...init, signal: controller.signal }).finally(() => {
-      clearTimeout(timer);
-      callerSignal?.removeEventListener('abort', onCallerAbort);
-    });
-  },
-  typeof fetch.preconnect === 'function' ? { preconnect: fetch.preconnect.bind(fetch) } : {},
-) as typeof fetch;
-
 // Public application surfaces that support explicit locale routing for SEO
-// and unauthenticated language verification (/de/developers, /sr/pricing, etc.).
+// and unauthenticated language verification (/de/about, /sr/pricing, etc.).
 const MARKETING_ROUTES = [
   '/',
+  '/about',
   '/blog',
   '/careers',
+  '/changelog',
   '/contact',
   '/design-system',
   '/developers',
@@ -81,6 +62,7 @@ const MARKETING_ROUTES = [
   '/legal',
   '/pricing',
   '/security',
+  '/self-hosted',
   '/services',
   '/case-studies',
   '/framework',
@@ -89,7 +71,7 @@ const MARKETING_ROUTES = [
   '/compliance',
   '/use-cases',
   '/white-label',
-  // Surface pages: where Dosco runs. /cli, /slack and /teams are also app
+  // Surface pages: where Kortix runs. /cli, /slack and /teams are also app
   // prefixes (auth flows under them), so they are EXACT_MARKETING_ROUTES.
   '/desktop',
   '/mobile',
@@ -117,8 +99,12 @@ function isExactMarketingPath(pathname: string): boolean {
 // /share, /download, /maintenance, …) stay reachable; only the
 // marketing site itself is deactivated.
 const SELF_HOST_MARKETING_ONLY = [
+  '/about',
   '/launch',
+  '/stories',
+  '/self-hosted',
   '/careers',
+  '/changelog',
   '/contact',
   '/developers',
   '/loopmaxxing',
@@ -151,7 +137,9 @@ const PROTECTED_APP_PREFIXES = [
   '/capture',
   '/checkout',
   '/cli',
-  '/connections',
+  // The connector sign-in launch page: binds an OAuth sign-in to this browser.
+  // Not a desktop app path: the shell opens it in the system browser.
+  '/connector-sign-in',
   '/debug',
   // The Add to Discord completion page (/discord/install).
   '/discord',
@@ -200,14 +188,17 @@ const PUBLIC_ROUTES = [
   '/api/auth',
   '/share', // Shared content should be public
   '/secret-intake', // Agent-minted secret setup links — token-gated, MUST be openable with no login (e.g. from a Slack link)
-  '/connect', // Agent-minted Pipedream Quick Connect links — token-gated, MUST be openable with no login (distinct from authed /connectors)
+  '/connect', // Agent-minted connector sign-in links (Composio, MCP) — token-gated, MUST be openable with no login (distinct from authed /connectors)
   '/master-login', // Master password admin login
   '/checkout', // Public checkout wrapper for Apple compliance
   '/docs', // Product documentation (Fumadocs) should be public
+  '/about', // About page should be public
+  '/self-hosted', // marketing page should be public
   '/white-label', // marketing page should be public
   '/desktop', // surface page: the desktop app
   '/mobile', // surface page: the mobile app
   '/careers', // Careers page should be public
+  '/changelog', // Public release notes (sourced from GitHub Releases)
   '/install',
   '/install.sh',
   '/mcp', // Public MCP server card (/mcp/server-card) naming the API's MCP server
@@ -216,8 +207,9 @@ const PUBLIC_ROUTES = [
   '/presentation', // Legacy deck paths, now 307'd to /presentations (next.config.ts)
   '/presentations', // Deck index + every registered deck. Link-shared, noindex, no login
   '/launch', // Launch page + marketing design reference. Link-shared, noindex until announced
+  '/stories', // Scroll stories, one campaign page each (/stories/<slug>), public, unauthenticated
 
-  '/rauch', // Rauch-style particle rendering of the Dosco symbol — public, unauthenticated
+  '/rauch', // Rauch-style particle rendering of the Kortix symbol — public, unauthenticated
   '/contact', // Request-a-demo / contact page should be public
   '/developers', // Developer walkthrough landing page should be public
   '/loopmaxxing', // The developer landing loopmaxxing.sh serves at its root
@@ -235,7 +227,7 @@ const PUBLIC_ROUTES = [
   '/security', // Security & trust page should be public
   '/maintenance', // Maintenance page must be accessible without auth
   '/debug', // Dev-only visual harnesses (tools, connecting, error) — unlinked
-  '/game-of-life', // Conway's Game of Life seeded from the Dosco logo — public, unauthenticated
+  '/game-of-life', // Conway's Game of Life seeded from the Kortix logo — public, unauthenticated
   '/a1o', // "All in one" — WebGL stack-layer cube landing page, public, unauthenticated
   ...locales.flatMap((locale) =>
     MARKETING_ROUTES.map((route) => `/${locale}${route === '/' ? '' : route}`),
@@ -248,6 +240,7 @@ const STATIC_PUBLIC_ROUTES = ['/game-of-life', '/rauch'];
 
 const MARKDOWN_NEGOTIATION_ROUTES = new Set([
   '/',
+  '/about',
   '/developers',
   '/enterprise',
   '/pricing',
@@ -255,7 +248,7 @@ const MARKDOWN_NEGOTIATION_ROUTES = new Set([
 
 const AGENT_DISCOVERY_LINK_HEADER =
   '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json", ' +
-  '<https://api.dosco.live/v1/openapi.json>; rel="service-desc"; type="application/json", ' +
+  '<https://api.kortix.com/v1/openapi.json>; rel="service-desc"; type="application/json", ' +
   '</docs>; rel="service-doc"; type="text/html", ' +
   '</llms.txt>; rel="describedby"; type="text/plain"';
 
@@ -295,8 +288,8 @@ const DESKTOP_ALLOWED_ROUTES = [
   '/oauth',
   '/checkout',
   '/tunnel',
-  // The Dosco Capture area (`/capture/[accountId]/…`): the app menu item
-  // "Dosco Capture…" and its menu bar item open it.
+  // The Kortix Capture area (`/capture/[accountId]/…`): the app menu item
+  // "Kortix Capture…" and its menu bar item open it.
   '/capture',
   '/github',
   '/cli',
@@ -395,7 +388,7 @@ export async function middleware(request: NextRequest) {
           ? { 'Cache-Control': 'no-store' }
           : {
               'Cache-Control': 'no-store',
-              'WWW-Authenticate': 'Basic realm="Dosco test environment", charset="UTF-8"',
+              'WWW-Authenticate': 'Basic realm="Kortix test environment", charset="UTF-8"',
             },
       },
     );
@@ -624,14 +617,14 @@ export async function middleware(request: NextRequest) {
   }
 
   // ── Desktop app: logged-in product surface only ─────────────────────────
-  // The desktop shell (DoscoDesktop UA) must never render marketing/docs/
+  // The desktop shell (KortixDesktop UA) must never render marketing/docs/
   // public pages. Allow only product + auth routes; bounce everything else to
   // /workspaces. Runs AFTER the Supabase-at-root handling (so OAuth callbacks
   // still work) and BEFORE the locale/marketing logic (irrelevant for desktop).
   // This is the authoritative gate — it catches initial loads, SSR, and
   // Next.js client/RSC navigations alike. The Tauri shell separately opens
   // docs/external links in the user's real browser.
-  if (isDesktopShell(request.headers.get('user-agent'))) {
+  if (request.headers.get('user-agent')?.includes('KortixDesktop')) {
     const isAuthPath = pathname === '/auth' || pathname.startsWith('/auth/');
     // The site root passes: the identity-aware `/` redirects below send it into
     // the remembered project, exactly as on web. The shell launches here.
@@ -750,7 +743,7 @@ export async function middleware(request: NextRequest) {
   // signed-in visitor goes to a project), and marketing pages a self-host has
   // disabled (the bounce target depends on the session). Every other public
   // page is the same for everyone: static HTML, no Supabase round trip, no
-  // token refresh. The browser client refreshes its own session.
+  // token refresh. The page refreshes through `GET /api/auth/session`.
   // `/signup` explains Kortix the product before the account. A self-host with
   // the marketing site off goes straight to sign-in, with the query the link
   // carried (a return URL, an invite).
@@ -821,22 +814,21 @@ export async function middleware(request: NextRequest) {
     //
     // So a cookie that is expired or inside the refresh margin never reaches
     // the auth client: the request resolves as unauthenticated and bounces,
-    // the cookie is left untouched, and the browser client — the one writer
-    // that always sees its own rotation — refreshes the session on /auth and
-    // carries the user back to `redirect`.
+    // the cookie is left untouched, and the page's `GET /api/auth/session` —
+    // the one refresh whose Set-Cookie always reaches the browser — refreshes
+    // the session on /auth and carries the user back to `redirect`.
     const plan = cookieIdentityPlan(
       typeof cookieSession?.expires_at === 'number' ? cookieSession.expires_at : null,
       Date.now(),
     );
     if (plan === 'fresh') {
       const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-        global: { fetch: boundedSupabaseFetch },
-        // `@supabase/ssr` never sets `secure` itself — see the doc comment in
-        // `lib/supabase/client.ts`. A Kortix in Chrome side panel request gets
-        // partitioned cookies (`lib/supabase/panel-cookies.ts`).
+        // HttpOnly, and Secure on HTTPS (`lib/supabase/session-cookie-options.ts`).
+        // A Kortix in Chrome side panel request gets partitioned cookies
+        // (`lib/supabase/panel-cookies.ts`).
         cookieOptions: {
           name: KORTIX_SUPABASE_AUTH_COOKIE,
-          ...authCookieOptions(panelRequest, process.env.NODE_ENV === 'production'),
+          ...sessionCookieOptions(panelRequest, requestIsHttps(request.headers)),
         },
         cookies: {
           getAll() {
@@ -850,6 +842,8 @@ export async function middleware(request: NextRequest) {
             cookiesToSet.forEach(({ name, value, options }) =>
               supabaseResponse.cookies.set(name, value, options),
             );
+            const presence = sessionPresenceWrite(cookiesToSet, panelRequest, requestIsHttps(request.headers));
+            if (presence) supabaseResponse.cookies.set(presence.name, presence.value, presence.options);
           },
         },
       });
@@ -896,9 +890,10 @@ export async function middleware(request: NextRequest) {
   // answers for an access token that merely EXPIRED while the refresh token is
   // still alive — deleting the cookie there threw away the one credential that
   // could have restored the session (KRTX-2111). Such a request bounces to
-  // /auth with the cookie intact, and the browser client either refreshes it
-  // or signs out cleanly when it really is dead.
+  // /auth with the cookie intact, and `GET /api/auth/session` either refreshes
+  // it or expires it when it really is dead.
   if (authError && isDeadSessionAuthError(authError)) {
+    const expired: Array<{ name: string; value: string; options: { maxAge: number } }> = [];
     for (const { name } of request.cookies.getAll()) {
       if (
         name === KORTIX_SUPABASE_AUTH_COOKIE ||
@@ -906,11 +901,14 @@ export async function middleware(request: NextRequest) {
       ) {
         // Deleting a partitioned cookie needs the same attributes it was set with.
         supabaseResponse.cookies.set(name, '', {
-          ...authCookieOptions(panelRequest, process.env.NODE_ENV === 'production'),
+          ...sessionCookieOptions(panelRequest, requestIsHttps(request.headers)),
           maxAge: 0,
         });
+        expired.push({ name, value: '', options: { maxAge: 0 } });
       }
     }
+    const presence = sessionPresenceWrite(expired, panelRequest, requestIsHttps(request.headers));
+    if (presence) supabaseResponse.cookies.set(presence.name, presence.value, presence.options);
     user = null;
   }
 
@@ -936,7 +934,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Desktop shell never shows the marketing homepage — bounce into the product.
-  if (pathname === '/' && isDesktopShell(request.headers.get('user-agent'))) {
+  if (pathname === '/' && request.headers.get('user-agent')?.includes('KortixDesktop')) {
     return finalizeEnvironmentAccess(
       redirectPreservingSession(new URL(defaultLandingPath, request.url)),
     );

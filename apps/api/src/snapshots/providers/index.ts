@@ -1,16 +1,14 @@
 /**
  * Sandbox provider adapters.
  *
- * A provider builds and hosts the actual sandbox image. Platinum (the
- * reference) and Daytona (legacy fallback, removal scheduled) implement the
- * `SandboxProviderAdapter` interface and slot in here.
+ * A provider builds and hosts the actual sandbox image. Platinum, the only
+ * provider, implements the `SandboxProviderAdapter` interface and slots in here.
  *
- * The provider is identified by a stable string (`platinum` or `daytona`) that
+ * The provider is identified by a stable string (`platinum`) that
  * lives on the template row. The session boot path resolves the
  * adapter by that string and delegates the actual snapshot build / state check.
  */
 
-import { daytonaProvider } from './daytona';
 import { e2bProvider } from './e2b';
 import { platinumProvider } from './platinum';
 
@@ -47,8 +45,7 @@ export interface BuildableTemplate {
   appContext?: AppBuildContext;
   /**
    * kortix.yaml `container_runtime: true`: the sandbox runs Docker with bridge
-   * + overlay networking. Platinum bakes the full guest kernel module tree;
-   * Daytona runs nested Docker without it.
+   * + overlay networking. Platinum bakes the full guest kernel module tree.
    */
   containerRuntime?: boolean;
   /**
@@ -78,7 +75,7 @@ export interface BuildLogTap {
    * drive) keep its lease alive during a long build so the TTL never lapses
    * mid-build. Resolves while still owned; THROWS to stop the wait when the
    * caller has lost ownership (a newer owner re-acquired). A transient error is
-   * the callback's own to swallow — it must not throw on a mere DB blip.
+   * the callback's own to swallow â€” it must not throw on a mere DB blip.
    */
   heartbeat?: () => void | Promise<void>;
 }
@@ -86,10 +83,10 @@ export interface BuildLogTap {
 /**
  * The exact provider-side identity a build produced. Threaded from the build
  * call straight to the transition / per-project-warm path so the runner can pin
- * the id the build PROVED (Platinum's `requireExternalTemplateId` — the id
+ * the id the build PROVED (Platinum's `requireExternalTemplateId` â€” the id
  * already in hand at registration) instead of re-deriving it via a fragile,
  * truncation-prone name-list lookup. `externalTemplateId` is absent on providers
- * with no external-id concept (Daytona returns void).
+ * with no external-id concept.
  */
 export interface BuildSnapshotResult {
   externalTemplateId?: string;
@@ -122,7 +119,7 @@ export interface SandboxProviderAdapter {
 
   /**
    * Optional: resolve the provider-side EXTERNAL template/build id for an
-   * already-registered snapshot name — persisted on a durable provider-migration
+   * already-registered snapshot name â€” persisted on a durable provider-migration
    * transition so it is tracked by the exact id the provider returned, not a
    * truncated name listing (see provider-transitions). Returns null when the
    * provider exposes no such id, the snapshot isn't registered yet, or on any
@@ -133,7 +130,7 @@ export interface SandboxProviderAdapter {
 
   /**
    * Optional (PHASE 2 EXACT ID): verify live provider state by the durable
-   * EXTERNAL template/build id a transition persisted — not by name. Reads the
+   * EXTERNAL template/build id a transition persisted â€” not by name. Reads the
    * exact provider row for that id, so it can't be fooled by name-list
    * pagination or an idempotent-adopt that reused a name. Returns 'missing' when
    * the id is absent/gone. Absent on providers with no external id concept.
@@ -144,7 +141,7 @@ export interface SandboxProviderAdapter {
    * Optional agent-only fast path: produce `newSnapshotName` from a predecessor
    * `sourceSnapshotName` by swapping ONLY the kortix-agent binary (no rebuild).
    * Implemented by providers that control the host filesystem (Platinum). Absent
-   * on providers without a rootfs handle (Daytona) — callers fall back to build.
+   * on providers without a rootfs handle â€” callers fall back to build.
    * `region` is the predecessor's build region (BuildableTemplate.region).
    */
   swapAgent?(
@@ -158,7 +155,6 @@ export interface SandboxProviderAdapter {
 }
 
 const ADAPTERS = new Map<string, SandboxProviderAdapter>();
-ADAPTERS.set(daytonaProvider.id, daytonaProvider);
 ADAPTERS.set(platinumProvider.id, platinumProvider);
 ADAPTERS.set(e2bProvider.id, e2bProvider);
 

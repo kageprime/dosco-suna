@@ -21,7 +21,6 @@
  */
 
 import { type MouseEvent, type ReactNode, useCallback } from 'react';
-import { ArrowLeftIcon } from '@phosphor-icons/react';
 
 import { useTranslations as useI18nTranslations } from '../../i18n';
 import { AgentMark, agentDisplayName } from '../../internal/components/agent-mark';
@@ -73,7 +72,6 @@ export function CustomizeHeader({
   description,
   actions,
   rule = false,
-  onBack,
 }: {
   slug?: string;
   title: ReactNode;
@@ -82,7 +80,6 @@ export function CustomizeHeader({
   description?: ReactNode;
   actions?: ReactNode;
   rule?: boolean;
-  onBack?: () => void;
 }) {
   const sidebar = useOptionalSidebar();
   // Under the Customize bar, the bar is the title-bar row and holds the opener.
@@ -92,18 +89,12 @@ export function CustomizeHeader({
       className={cn(
         // The Customize tab bar's height and inset: a 48px row, 16px sides.
         'flex min-h-12 shrink-0 items-center gap-3 px-4 py-2',
-        !framed && !onBack && 'kx-titlebar-row',
+        !framed && 'kx-titlebar-row',
         rule && 'border-b',
       )}
       data-sidebar-collapsed={sidebar?.state === 'collapsed' || undefined}
     >
-      {onBack ? (
-        <Button variant="ghost" size="icon-base" onClick={onBack} aria-label="Back">
-          <ArrowLeftIcon className="size-4" />
-        </Button>
-      ) : framed ? null : (
-        <SidebarToggle />
-      )}
+      {framed ? null : <SidebarToggle />}
       {slug ? <AgentMark slug={slug} size={21} /> : null}
       <div className="min-w-0 flex-1">
         <h1 className="text-foreground truncate text-base font-medium">{title}</h1>
@@ -161,12 +152,16 @@ export function AgentBreadcrumbHeader({
   badges,
   actions,
   onBack,
+  bare = false,
 }: {
   listHref: string;
   slug: string;
   title: ReactNode;
   badges?: ReactNode;
   actions?: ReactNode;
+  /** The agent rail (`agent_rail`): the sidebar names the agent, so the row holds the actions only. */
+  bare?: boolean;
+  /** A back affordance for a header opened below the list (a narrow screen). */
   onBack?: () => void;
 }) {
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
@@ -178,30 +173,26 @@ export function AgentBreadcrumbHeader({
       data-sidebar-collapsed={sidebar?.state === 'collapsed' || undefined}
     >
       {framed ? null : <SidebarToggle />}
+      {onBack ? (
+        <Button variant="ghost" size="icon-sm" onClick={onBack} aria-label="Back">
+          <CaretRightIcon className="size-4 rotate-180" />
+        </Button>
+      ) : null}
+      {bare ? <div className="flex-1" /> : (
       <nav aria-label={tI18nComplete.raw('text2bd873d6c734')} className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-        {onBack ? (
-          <button
-            type="button"
-            onClick={onBack}
-            className="text-muted-foreground hover:text-foreground shrink-0 transition-colors duration-fast cursor-pointer flex items-center gap-1"
-          >
-            <ArrowLeftIcon className="size-3.5" />
-            <span>{tI18nComplete.raw('text279b44d2ab4b')}</span>
-          </button>
-        ) : (
-          <Link
-            href={listHref}
-            prefetch
-            className="text-muted-foreground hover:text-foreground shrink-0 transition-colors duration-fast"
-          >
-            {tI18nComplete.raw('text279b44d2ab4b')}
-          </Link>
-        )}
+        <Link
+          href={listHref}
+          prefetch
+          className="text-muted-foreground hover:text-foreground shrink-0 transition-colors duration-fast"
+        >
+          {tI18nComplete.raw('text279b44d2ab4b')}
+        </Link>
         <CaretRightIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
         <AgentMark slug={slug} />
         <h1 className="text-foreground min-w-0 truncate text-sm font-medium">{title}</h1>
         {badges ? <span className="flex shrink-0 items-center gap-1.5">{badges}</span> : null}
       </nav>
+      )}
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
     </header>
   );
@@ -219,10 +210,13 @@ export function AgentRail({
   groups,
   active,
   dirty,
+  desktop = true,
 }: {
   groups: AgentRailGroup[];
   active: AgentRailKey;
   dirty?: readonly AgentRailKey[];
+  /** False: on desktop the workspace sidebar lists these rows (the agent rail, `agent_rail`), so only the narrow pills render. */
+  desktop?: boolean;
 }) {
   const t = useI18nTranslations('agentEditor.tabs');
   const tI18nComplete = useI18nTranslations('hardcodedUi.i18nComplete');
@@ -230,7 +224,7 @@ export function AgentRail({
   const shown = groups.filter((group) => group.items.length > 0);
   const dot = <span role="img" aria-label={t('unsavedTab')} className="bg-foreground size-1.5 shrink-0 rounded-full" />;
   const row = (item: AgentRailItem, horizontal: boolean) => {
-                const on = item.key === active;
+    const on = item.key === active;
     const Icon = item.key in SECTION_ICON ? SECTION_ICON[item.key as keyof typeof SECTION_ICON] : null;
     const className = horizontal
       ? cn(
@@ -260,19 +254,19 @@ export function AgentRail({
         </button>
       );
     }
-                return (
-                  <Link
-                    key={item.key}
-                    href={item.href}
-                    prefetch={false}
-                    onClick={(e) => go(e, item.href)}
-                    aria-current={on ? 'page' : undefined}
+    return (
+      <Link
+        key={item.key}
+        href={item.href}
+        prefetch={false}
+        onClick={(e) => go(e, item.href)}
+        aria-current={on ? 'page' : undefined}
         data-testid={`agent-rail-${horizontal ? 'pill-' : ''}${item.key}`}
         className={className}
-                  >
+      >
         {content}
-                  </Link>
-                );
+      </Link>
+    );
   };
   return (
     <>
@@ -280,9 +274,10 @@ export function AgentRail({
         <FadedScrollArea orientation="horizontal" fadeColor="from-background">
           <div className="flex w-max items-center gap-1 px-2 py-2">
             {shown.flatMap((group) => group.items.map((item) => row(item, true)))}
-            </div>
-          </FadedScrollArea>
+          </div>
+        </FadedScrollArea>
       </nav>
+      {desktop ? (
       <aside
         className="hidden min-h-0 shrink-0 flex-col border-r md:flex"
         style={{ width: SETTINGS_SIDEBAR_WIDTH_PX }}
@@ -295,10 +290,11 @@ export function AgentRail({
             <div key={group.key} role="group" aria-label={group.label}>
               <div className="text-muted-foreground flex h-7 items-center px-2.5 text-xs font-medium">{group.label}</div>
               <div className="flex flex-col gap-px">{group.items.map((item) => row(item, false))}</div>
-        </div>
+            </div>
           ))}
         </nav>
       </aside>
+      ) : null}
     </>
   );
 }
@@ -356,12 +352,12 @@ export function AgentPageSkeleton() {
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length placeholder
             <Skeleton key={i} className="h-8 w-full rounded-md py-0" />
           ))}
-      </div>
+        </div>
         <div className="min-h-0 flex-1 overflow-hidden px-4 pt-8 md:px-8 lg:pt-12">
-        <div className="mx-auto w-full max-w-3xl space-y-6">
+          <div className="mx-auto w-full max-w-3xl space-y-6">
             <Skeleton className="h-6 w-32 rounded-sm py-0" />
-          <Skeleton className="h-20 w-full rounded-md py-0" />
-          <Skeleton className="h-80 w-full rounded-lg py-0" />
+            <Skeleton className="h-20 w-full rounded-md py-0" />
+            <Skeleton className="h-80 w-full rounded-lg py-0" />
           </div>
         </div>
       </div>

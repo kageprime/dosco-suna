@@ -6,12 +6,13 @@
  * authorization, and a visible, undeleted session. An agent session credential
  * may manage reminders on its OWN session only.
  */
+import { fireTriggerNow } from '../lib/trigger-fire-now';
 import type { Context } from 'hono';
 import type { AppEnv } from '../../types';
 import { createRoute, z } from '@hono/zod-openapi';
 import { requireFeatureFlag } from '../../feature-flags/gate';
 import { PROJECT_ACTIONS } from '../../iam';
-import { assertAgentScope, isBorrowedSessionPrincipal, isProjectSessionPrincipal } from '../../iam/agent-scope';
+import { isBorrowedSessionPrincipal, isProjectSessionPrincipal } from '../../iam/agent-scope';
 import { auth, errors, json, lenientBody } from '../../openapi';
 import { readJsonObject } from '../../shared/http-body';
 import { isUuid } from '../../shared/validate';
@@ -22,7 +23,6 @@ import { callerKortixSessionId } from '../../middleware/caller-session';
 import { getRequestOnBehalfOf } from '../../middleware/on-behalf-of';
 import { triggerWatcherOf, upsertTriggerWatcher } from '../lib/trigger-watchers';
 import { logger } from '../../lib/logger';
-import { fireGitTrigger, markGitTriggerFired } from '../lib/trigger-fire';
 import type { GitTriggerSpec } from '../triggers';
 import { goalHeartbeatEditRefusal } from '../goals/admission';
 import { serializeSession } from '../lib/serializers';
@@ -69,7 +69,6 @@ export async function authorizeReminderSession(c: Context<AppEnv>, sessionIdOver
       response: c.json({ error: 'An agent session can manage loops on its own session only' }, 403),
     };
   }
-  assertAgentScope(c, PROJECT_ACTIONS.PROJECT_SESSION_START);
   await assertProjectCapability(
     c,
     loaded.userId,
@@ -260,21 +259,22 @@ export async function runReminderResponse(c: Context<AppEnv>, access: ReminderAc
   await resolveAndAuthorizeAgent(c, loaded, projectId, null, visible.row.agentName, undefined, visible.row.spaceId);
   const spec = row.scheduleSpec as unknown as GitTriggerSpec;
   const now = new Date();
-  const result = await fireGitTrigger({
+  const fired = await fireTriggerNow({
+    projectId,
     spec: agentCaller ? spec : { ...spec, reminder: { ...spec.reminder!, promptAuthorUserId: loaded.userId } },
-    project: loaded.row,
     payload: {},
-    renderedPrompt: spec.promptTemplate,
     source: 'manual',
-    deliberate: true,
+    // The caller is the event's author (their credential), never the loop's target session.
+    actor: agentCaller && callerKortixSessionId(c) ? { type: 'session', id: callerKortixSessionId(c)! } : { type: 'person', id: loaded.userId },
+    now,
   });
+  const result = fired.result?.result;
   // `fired`: the session had failed, so a successor session started with
   // the reminder (fireReminderSuccessor). `queued`: the prompt waits for
   // delivery, which sets the final status — `failed` again, or cleared.
-  if (result.status !== 'queued' && result.status !== 'fired') {
-    return c.json({ error: result.error ?? result.reason ?? 'The loop could not run' }, 409);
+  if (!result || (result.status !== 'queued' && result.status !== 'fired')) {
+    return c.json({ error: result?.error ?? result?.reason ?? fired.result?.reason ?? 'The loop could not run' }, 409);
   }
-  await markGitTriggerFired(projectId, row.slug, now, 'fired', { endsAlert: result.status === 'fired' });
   const updated = await getSessionReminder(projectId, result.sessionId ?? access.sessionId, row.slug);
   return c.json(serializeSessionReminder(updated ?? row), 202);
 }
@@ -302,6 +302,9 @@ export function registerSessionRemindersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/reminders',
+      operationId: 'reminders.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'List the loops of a project',
       ...auth,
@@ -337,6 +340,9 @@ export function registerSessionRemindersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sessions/{sessionId}/reminders',
+      operationId: 'sessions.reminders.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_START,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'List the loops of a session',
       ...auth,
@@ -360,6 +366,9 @@ export function registerSessionRemindersRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/reminders',
+      operationId: 'sessions.reminders.create',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_START,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Create a loop on a session',
       ...auth,
@@ -415,6 +424,9 @@ export function registerSessionRemindersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sessions/{sessionId}/reminders/{reminderId}',
+      operationId: 'sessions.reminders.get',
+      'x-kortix-action': 'project.session.read',
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Read one loop',
       description: 'The loop, with `scheduling`: whether it fires on its own while the workspace pauses triggers, and what the caller may do about it.',
@@ -440,6 +452,9 @@ export function registerSessionRemindersRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/sessions/{sessionId}/reminders/{reminderId}',
+      operationId: 'sessions.reminders.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_START,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Pause or resume a loop, or let it run while triggers are paused',
       description:
@@ -480,6 +495,9 @@ export function registerSessionRemindersRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/reminders/{reminderId}/run',
+      operationId: 'sessions.reminders.run',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_START,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Run a loop now',
       ...auth,
@@ -502,6 +520,9 @@ export function registerSessionRemindersRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/sessions/{sessionId}/reminders/{reminderId}',
+      operationId: 'sessions.reminders.delete',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_START,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'Delete a loop',
       ...auth,

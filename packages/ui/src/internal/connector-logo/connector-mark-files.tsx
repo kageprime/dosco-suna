@@ -15,8 +15,11 @@ const LABEL: Record<NativeConnectorApp, string> = {
   telegram: 'Telegram',
   discord: 'Discord',
   email: 'Email',
+  phone: 'Phone',
   computer: 'Computer',
-  authenticator: 'Dosco Agent Authenticator',
+  vault: 'Kortix Vault',
+  payments: 'Kortix Agentic Payments',
+  browser: 'Browser',
 };
 
 /**

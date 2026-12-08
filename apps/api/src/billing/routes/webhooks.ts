@@ -27,6 +27,9 @@ webhooksRouter.openapi(
   createRoute({
     method: 'post',
     path: '/stripe',
+    operationId: 'billing.webhooks.stripe.receive',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
     tags: ['billing'],
     summary: 'Stripe webhook (signature-verified, public)',
     responses: {
@@ -34,7 +37,7 @@ webhooksRouter.openapi(
       ...errors(400, 500, 503),
     },
   }),
-  async (c) => {
+  async (c: any) => {
     const signature = c.req.header('stripe-signature');
     if (!signature) return c.json({ error: 'Missing stripe-signature header' }, 400);
     if (!config.STRIPE_WEBHOOK_SECRET) return c.json({ error: 'Webhook not configured' }, 500);
@@ -59,6 +62,9 @@ webhooksRouter.openapi(
   createRoute({
     method: 'post',
     path: '/revenuecat',
+    operationId: 'billing.webhooks.revenuecat.receive',
+    'x-kortix-action': 'none',
+    'x-kortix-exposure': 'internal',
     tags: ['billing'],
     summary: 'RevenueCat webhook (bearer-secret verified, public)',
     responses: {
@@ -66,7 +72,7 @@ webhooksRouter.openapi(
       ...errors(401, 500),
     },
   }),
-  async (c) => {
+  async (c: any) => {
     if (!config.REVENUECAT_WEBHOOK_SECRET) {
       return c.json({ error: 'Webhook not configured' }, 500);
     }
@@ -83,27 +89,5 @@ webhooksRouter.openapi(
   },
 );
 
-webhooksRouter.openapi(
-  createRoute({
-    method: 'post',
-    path: '/paystack',
-    tags: ['billing'],
-    summary: 'Paystack webhook (signature-verified, public)',
-    responses: {
-      200: json(z.record(z.string(), z.any()), 'Webhook processing result'),
-      ...errors(400, 500),
-    },
-  }),
-  async (c) => {
-    const signature = c.req.header('x-paystack-signature');
-    if (!signature) return c.json({ error: 'Missing x-paystack-signature header' }, 400);
-
-    const rawBody = await c.req.text();
-    const { processPaystackWebhook } = await import('../services/paystack');
-    const result = await processPaystackWebhook(rawBody, signature);
-    return c.json(result);
-  },
-);
-
-// Sandbox lifecycle webhooks (Daytona/Platinum) live at /v1/webhooks/sandbox/*
+// Sandbox lifecycle webhooks (Platinum) live at /v1/webhooks/sandbox/*
 // (platform/webhooks/routes.ts) — they're provider state events, not billing.

@@ -18,7 +18,12 @@ export const DEFAULT_OG_IMAGE = {
 // Next.js replaces (not deep-merges) the parent `openGraph`/`twitter` objects
 // when a page defines its own, so every page-level metadata object must carry
 // the full social card — images included — or the root banner is lost.
-export function socialMetadata(title: string, description: string | undefined, url: string) {
+export function socialMetadata(
+  title: string,
+  description: string | undefined,
+  url: string,
+  image: { url: string; width: number; height: number; alt: string } = DEFAULT_OG_IMAGE,
+) {
   return {
     openGraph: {
       title,
@@ -27,15 +32,15 @@ export function socialMetadata(title: string, description: string | undefined, u
       siteName: siteMetadata.name,
       type: 'website',
       locale: 'en_US',
-      images: [DEFAULT_OG_IMAGE],
+      images: [image],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      site: '@dosco',
-      creator: '@dosco',
-      images: [DEFAULT_OG_IMAGE.url],
+      site: '@kortix',
+      creator: '@kortix',
+      images: [image.url],
     },
   } satisfies Pick<Metadata, 'openGraph' | 'twitter'>;
 }
@@ -137,7 +142,7 @@ export async function localizedMarketingMetadata(pathname: string): Promise<Meta
   return {
     ...base,
     // The homepage title is the full brand line; running it through the root
-    // `%s | Dosco CompanyOS` template would double the brand. `absolute` also keeps the
+    // `%s | Kortix CompanyOS` template would double the brand. `absolute` also keeps the
     // rendered title distinct from the root-layout default — a resolved title
     // identical to the parent default is dropped from the streamed metadata,
     // leaving the page with no <title> in the served HTML.

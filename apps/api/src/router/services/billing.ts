@@ -28,7 +28,16 @@ async function debitForRouter(
   }
 }
 
-/** Deduct credits for a Dosco tool call. */
+/** Deduct an exact amount (USD) for a call priced per call (a Kortix Toolbox catalog call). */
+export async function deductToolAmount(accountId: string, cost: number, description: string): Promise<BillingDeductResult> {
+  if (cost <= 0) return { success: true, cost: 0, newBalance: 0 };
+  if (!config.KORTIX_BILLING_INTERNAL_ENABLED || creditGateExemptEnv()) return { success: true, cost: 0, newBalance: 0 };
+  const result = await debitForRouter(accountId, cost, description, 'usage');
+  if (!result.ok) return { success: false, cost: 0, newBalance: 0, error: result.error, retryable: result.retryable };
+  return { success: true, cost: result.amount || cost, newBalance: result.balance || 0, transactionId: result.transactionId };
+}
+
+/** Deduct credits for a Kortix tool call. */
 export async function deductToolCredits(
   accountId: string,
   toolName: string,
@@ -51,12 +60,12 @@ export async function deductToolCredits(
 
   const baseDescription =
     description ||
-    `Dosco ${toolName.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}`;
+    `Kortix ${toolName.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}`;
   const deductDescription = sessionId ? `${baseDescription} [session:${sessionId}]` : baseDescription;
 
   console.info(`[BILLING] Deducting $${cost.toFixed(4)} for ${toolName} (direct DB)`);
 
-  // 'usage' — deliberately NOT compute_debit or llm_debit. Dosco tool calls
+  // 'usage' — deliberately NOT compute_debit or llm_debit. Kortix tool calls
   // (web/image search, tool proxy) are neither, and usage-breakdown.ts has no
   // third bucket to put them in. This keeps their classification byte-identical
   // to what the pre-20260730012238065 overload produced; inventing a category

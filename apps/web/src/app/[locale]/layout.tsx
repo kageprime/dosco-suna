@@ -41,18 +41,23 @@ import { connection } from 'next/server';
 import { Toaster } from 'sonner';
 
 import { TurnAttentionBadge } from '@/components/turn-attention-badge';
-import { doscoMono, doscoSans, doscoSerif } from '../(system)/fonts/dosco';
+import { roobert } from '../(system)/fonts/roobert';
+import { roobertMono } from '../(system)/fonts/roobert-mono';
 import '../globals.css';
 import { ReactQueryProvider } from '../react-query-provider';
 import { GoogleTagManager } from '@/components/analytics/google-tag-manager';
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f7f4ee' }, // audit:allow Next viewport themeColor requires literal hex
-    { media: '(prefers-color-scheme: dark)', color: '#09120d' }, // audit:allow Next viewport themeColor requires literal hex
+    { media: '(prefers-color-scheme: light)', color: 'white' },
+    { media: '(prefers-color-scheme: dark)', color: 'black' },
   ],
   width: 'device-width',
   initialScale: 1,
+  // iOS Safari zooms into any focused field under 16px. Inputs are 14px at
+  // every width, the desktop size, so the zoom is off here: iOS still lets a
+  // person pinch to zoom. Android Chrome also stops pinch zoom at this scale.
+  maximumScale: 1,
   viewportFit: 'cover',
   // The keyboard resizes the viewport instead of sliding over it, so the
   // composer rides above the keyboard on phones (KRTX-4719).
@@ -67,9 +72,9 @@ const ROOT_METADATA: Metadata = {
   },
   description: siteMetadata.description,
   keywords: siteMetadata.keywords,
-  authors: [{ name: 'Dosco Tek Team', url: siteMetadata.url }],
-  creator: 'Dosco Tek Team',
-  publisher: 'Dosco Tek Team',
+  authors: [{ name: 'Kortix Team', url: siteMetadata.url }],
+  creator: 'Kortix Team',
+  publisher: 'Kortix Team',
   applicationName: siteMetadata.name,
   robots: {
     index: true,
@@ -102,8 +107,8 @@ const ROOT_METADATA: Metadata = {
     card: 'summary_large_image',
     title: siteMetadata.title,
     description: siteMetadata.description,
-    creator: '@doscotek',
-    site: '@doscotek',
+    creator: '@kortix',
+    site: '@kortix',
     images: ['/banner.png'],
   },
   icons: {
@@ -133,8 +138,9 @@ const ROOT_METADATA: Metadata = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const title = siteMetadata.title;
-  const description = siteMetadata.description;
+  const t = await getTranslations('hardcodedUi.i18nComplete');
+  const title = t.raw('textce34af36d804');
+  const description = t.raw('text2bf70270bfde');
   return {
     ...ROOT_METADATA,
     title: { default: title, template: `%s | ${siteMetadata.name}` },
@@ -153,6 +159,11 @@ export async function generateMetadata(): Promise<Metadata> {
       ],
     },
     twitter: { ...ROOT_METADATA.twitter, title, description },
+    // iOS Smart App Banner: Safari's native "Open in the App Store" bar. A page
+    // turns it off with `itunes: null` (the scroll stories do).
+    ...(featureFlags.disableMobileAdvertising
+      ? {}
+      : { itunes: { appId: '6754448524', appArgument: 'kortix://' } }),
   };
 }
 
@@ -168,32 +179,29 @@ const SITE_JSON_LD = {
       '@type': 'Organization',
       '@id': `${siteMetadata.url}/#organization`,
       name: siteMetadata.name,
-      alternateName: ['Dosco Tek'],
+      alternateName: ['Dosco', 'Dosco Tek'],
       url: siteMetadata.url,
       logo: `${siteMetadata.url}/icon-512.png`,
       description: siteMetadata.description,
       foundingDate: '2024',
-      sameAs: [
-        'https://x.com/dosco',
-        'https://linkedin.com/company/dosco',
-      ],
+      sameAs: [],
       contactPoint: { '@type': 'ContactPoint', contactType: 'Customer Support', url: `${siteMetadata.url}/contact` },
     },
     {
       '@type': 'SoftwareApplication',
       '@id': `${siteMetadata.url}/#software`,
-      name: 'Dosco',
-      alternateName: ['Dosco Tek'],
+      name: 'Kortix CompanyOS',
+      alternateName: ['Kortix', 'Suna'],
       url: siteMetadata.url,
       applicationCategory: 'BusinessApplication',
-      applicationSubCategory: 'Agentic Operating System',
-      operatingSystem: 'Web, Android',
+      applicationSubCategory: 'Company operating system',
+      operatingSystem: 'Web, macOS, Linux',
       downloadUrl: `${siteMetadata.url}/download`,
       description: siteMetadata.description,
       publisher: { '@id': `${siteMetadata.url}/#organization` },
       isAccessibleForFree: true,
       featureList: [
-        'An agentic operating system, in one managed workspace.',
+        'Open source. Read it, fork it, audit it.',
         'Any model provider with your own keys.',
         'One isolated sandbox per session.',
         '3,000+ apps in a click, plus MCP, OpenAPI, Postman, GraphQL and raw HTTP.',
@@ -201,7 +209,7 @@ const SITE_JSON_LD = {
         'Per-resource permissions for people and agents. Roles, groups, and an audit trail.',
         'SAML 2.0 single sign-on and SCIM 2.0.',
         'Slack and Microsoft Teams.',
-        'Managed cloud. Nothing to install, nothing for you to run.',
+        'Run it on Kortix Cloud, in your VPC, or on your own on-prem network.',
       ],
       offers: PRICING_PLANS.filter((plan) => plan.price.startsWith('$')).map((plan) => ({
         '@type': 'Offer',
@@ -255,7 +263,7 @@ export default async function RootLayout({
       translate="no"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className={cn('notranslate', doscoSans.variable, doscoSerif.variable, doscoMono.variable)}
+      className={cn('notranslate', roobert.variable, roobertMono.variable)}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: CHUNK_BOOT_RECOVERY_SCRIPT }} />
@@ -342,10 +350,6 @@ export default async function RootLayout({
             `,
           }}
         />
-
-        {/* iOS Smart App Banner: removed. It pointed Safari visitors at the old
-            Kortix App Store listing (app-id=6754448524, app-argument=kortix://);
-            Dosco has no iOS build yet - restore when one ships. */}
 
         <script
           type="application/ld+json"

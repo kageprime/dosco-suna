@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { createHmac } from 'node:crypto';
 import * as realSandboxReaper from '../../projects/sandbox-reaper';
 
-const cfg: { DAYTONA_WEBHOOK_SECRET?: string; PLATINUM_WEBHOOK_SECRET?: string; E2B_WEBHOOK_SECRET?: string } = {};
+const cfg: { PLATINUM_WEBHOOK_SECRET?: string } = {};
 let stoppedCalls: string[] = [];
 let stoppedOptions: Array<Record<string, unknown> | undefined> = [];
 let removedCalls: string[] = [];
@@ -36,19 +36,12 @@ mock.module('../../projects/sandbox-reaper', () => ({
   },
 }));
 
-const {
-  classifyLifecycle,
-  verifyHmacSha256,
-  verifyE2bSignature,
-  handleDaytonaWebhook,
-  handleE2bWebhook,
-  handlePlatinumWebhook,
-} = await import('./sandbox-webhooks');
+const { classifyLifecycle, verifyHmacSha256, handlePlatinumWebhook } = await import(
+  './sandbox-webhooks'
+);
 
 beforeEach(() => {
-  cfg.DAYTONA_WEBHOOK_SECRET = undefined;
   cfg.PLATINUM_WEBHOOK_SECRET = undefined;
-  cfg.E2B_WEBHOOK_SECRET = undefined;
   stoppedCalls = [];
   stoppedOptions = [];
   removedCalls = [];
@@ -62,14 +55,9 @@ describe('classifyLifecycle', () => {
     }
   });
   test('destroyed/deleted/lost or delete event → removed', () => {
-    for (const s of ['destroyed', 'deleted', 'removed', 'lost', 'failed-start', 'killed']) {
-      expect(classifyLifecycle(s, 'x')).toBe('removed');
-    }
-    expect(classifyLifecycle(undefined, 'sandbox.lifecycle.killed')).toBe('removed');
-  });
-  test('paused state or pause event → stopped', () => {
-    expect(classifyLifecycle('paused', 'x')).toBe('stopped');
-    expect(classifyLifecycle(undefined, 'sandbox.lifecycle.paused')).toBe('stopped');
+    expect(classifyLifecycle('deleted', 'x')).toBe('removed');
+    expect(classifyLifecycle('lost', 'x')).toBe('removed');
+    expect(classifyLifecycle(undefined, 'sandbox.deleted')).toBe('removed');
   });
   test('started/running/creating → noop', () => {
     for (const s of ['started', 'running', 'creating', 'resuming']) {
@@ -96,92 +84,6 @@ describe('verifyHmacSha256 (Platinum)', () => {
   });
 });
 
-describe('verifyE2bSignature (E2B)', () => {
-  const secret = 'whsec_e2b_test';
-  const body = '{"sandbox_id":"sbx_123","type":"sandbox.lifecycle.killed"}';
-  test('accepts a standard Base64 signature with stripped padding', () => {
-    const sig = createHmac('sha256', secret).update(body, 'utf8').digest('base64').replace(/=+$/, '');
-    expect(verifyE2bSignature(body, secret, sig)).toBe(true);
-  });
-  test('accepts padded Base64 signature and v1= prefix', () => {
-    const sig = createHmac('sha256', secret).update(body, 'utf8').digest('base64');
-    expect(verifyE2bSignature(body, secret, sig)).toBe(true);
-    expect(verifyE2bSignature(body, secret, `v1=${sig}`)).toBe(true);
-  });
-  test('accepts hex signature fallback', () => {
-    const sig = createHmac('sha256', secret).update(body, 'utf8').digest('hex');
-    expect(verifyE2bSignature(body, secret, sig)).toBe(true);
-  });
-  test('rejects a wrong signature / missing header', () => {
-    expect(verifyE2bSignature(body, secret, 'invalid_sig')).toBe(false);
-    expect(verifyE2bSignature(body, secret, undefined)).toBe(false);
-  });
-});
-
-function svixHeaders(secret: string, id: string, ts: string, body: string): (h: string) => string | undefined {
-  const sig = createHmac('sha256', Buffer.from(secret.replace(/^whsec_/, ''), 'base64'))
-    .update(`${id}.${ts}.${body}`, 'utf8')
-    .digest('base64');
-  const map: Record<string, string> = {
-    'webhook-id': id,
-    'webhook-timestamp': ts,
-    'webhook-signature': `v1,${sig}`,
-  };
-  return (h: string) => map[h.toLowerCase()];
-}
-
-describe('handleDaytonaWebhook', () => {
-  const secret = `whsec_${Buffer.from('k').toString('base64')}`;
-  const now = () => String(Math.floor(Date.now() / 1000));
-  test('503 when not configured', async () => {
-    const r = await handleDaytonaWebhook('{}', () => undefined);
-    expect(r.status).toBe(503);
-  });
-  test('401 on bad signature', async () => {
-    cfg.DAYTONA_WEBHOOK_SECRET = secret;
-    const r = await handleDaytonaWebhook('{"id":"sb"}', () => 'bad');
-    expect(r.status).toBe(401);
-  });
-  test('closes billing on a stopped state', async () => {
-    cfg.DAYTONA_WEBHOOK_SECRET = secret;
-    const body = JSON.stringify({ event: 'sandbox.state.updated', id: 'sbA', newState: 'stopped', updatedAt: 't1' });
-    const r = await handleDaytonaWebhook(body, svixHeaders(secret, 'm1', now(), body));
-    expect(r.status).toBe(200);
-    expect(stoppedCalls).toEqual(['sbA']);
-  });
-  // `classifyLifecycle` folds `stopping` and `archiving` — both TRANSITIONAL —
-  // into `stopped`. A delivery is an unsolicited observation, so mid-turn it
-  // must be confirmed by a second one before the box is durably parked
-  // (incident 2026-08-17T20:40:03Z, a prod session: one such observation
-  // parked a running turn with `stopReason: provider_reconcile`).
-  test('a stopped delivery is an OBSERVATION, and says so', async () => {
-    cfg.DAYTONA_WEBHOOK_SECRET = secret;
-    const body = JSON.stringify({ event: 'sandbox.state.updated', id: 'sbC', newState: 'stopping', updatedAt: 't1' });
-    await handleDaytonaWebhook(body, svixHeaders(secret, 'm3', now(), body));
-
-    expect(stoppedCalls).toEqual(['sbC']);
-    expect(stoppedOptions).toEqual([{ confirmMidTurnStop: true }]);
-  });
-  test('dedupes a repeated delivery', async () => {
-    cfg.DAYTONA_WEBHOOK_SECRET = secret;
-    const body = JSON.stringify({ event: 'sandbox.state.updated', id: 'sbB', newState: 'stopped', updatedAt: 't1' });
-    const hdr = svixHeaders(secret, 'm2', now(), body);
-    await handleDaytonaWebhook(body, hdr);
-    await handleDaytonaWebhook(body, hdr);
-    expect(stoppedCalls).toEqual(['sbB']); // second is deduped
-  });
-  // A captured delivery keeps a valid signature forever. The signed timestamp
-  // bounds how long it can be replayed.
-  test('401 on a correctly signed delivery older than 5 minutes', async () => {
-    cfg.DAYTONA_WEBHOOK_SECRET = secret;
-    const body = JSON.stringify({ event: 'sandbox.state.updated', id: 'sbD', newState: 'stopped', updatedAt: 't1' });
-    const old = String(Math.floor(Date.now() / 1000) - 6 * 60);
-    const r = await handleDaytonaWebhook(body, svixHeaders(secret, 'm4', old, body));
-    expect(r.status).toBe(401);
-    expect(stoppedCalls).toEqual([]);
-  });
-});
-
 describe('handlePlatinumWebhook', () => {
   const secret = 'whsec_plat';
   function hmacHeader(body: string, deliveryId?: string): (h: string) => string | undefined {
@@ -202,6 +104,32 @@ describe('handlePlatinumWebhook', () => {
     const r = await handlePlatinumWebhook(body, hmacHeader(body));
     expect(r.status).toBe(200);
     expect(removedCalls).toEqual(['pX']);
+  });
+  test('closes billing on a stopped state', async () => {
+    cfg.PLATINUM_WEBHOOK_SECRET = secret;
+    const body = JSON.stringify({ event: 'sandbox.state_updated', id: 'pA', state: 'stopped' });
+    const r = await handlePlatinumWebhook(body, hmacHeader(body));
+    expect(r.status).toBe(200);
+    expect(stoppedCalls).toEqual(['pA']);
+  });
+  // `classifyLifecycle` folds `stopping` and `archiving` — both TRANSITIONAL —
+  // into `stopped`. A delivery is an unsolicited observation, so mid-turn it
+  // must be confirmed by a second one before the box is durably parked
+  // (incident 2026-08-17T20:40:03Z, a prod session: one such observation
+  // parked a running turn with `stopReason: provider_reconcile`).
+  test('a stopped delivery is an OBSERVATION, and says so', async () => {
+    cfg.PLATINUM_WEBHOOK_SECRET = secret;
+    const body = JSON.stringify({ event: 'sandbox.state_updated', id: 'pC', state: 'stopping' });
+    await handlePlatinumWebhook(body, hmacHeader(body));
+
+    expect(stoppedCalls).toEqual(['pC']);
+    expect(stoppedOptions).toEqual([{ confirmMidTurnStop: true }]);
+  });
+  test('401 on bad signature', async () => {
+    cfg.PLATINUM_WEBHOOK_SECRET = secret;
+    const r = await handlePlatinumWebhook('{"id":"pB"}', () => 'bad');
+    expect(r.status).toBe(401);
+    expect(stoppedCalls).toEqual([]);
   });
   test('noop on started', async () => {
     cfg.PLATINUM_WEBHOOK_SECRET = secret;
@@ -299,64 +227,6 @@ describe('handlePlatinumWebhook', () => {
     await handlePlatinumWebhook(body, hmacHeader(body, 'dlv_cap_1'));
     await handlePlatinumWebhook(body, hmacHeader(body, 'ATTACKER-ROTATED'));
     expect(stoppedCalls).toEqual(['sbx_cap']);
-  });
-});
-
-describe('handleE2bWebhook', () => {
-  const secret = 'whsec_e2b_test';
-  function e2bHeader(body: string, deliveryId?: string) {
-    const sig = createHmac('sha256', secret).update(body, 'utf8').digest('base64').replace(/=+$/, '');
-    return (h: string) => {
-      const name = h.toLowerCase();
-      if (name === 'e2b-signature') return sig;
-      if (name === 'e2b-delivery-id') return deliveryId;
-      return undefined;
-    };
-  }
-
-  test('503 when not configured', async () => {
-    const res = await handleE2bWebhook('{}', () => undefined);
-    expect(res.status).toBe(503);
-  });
-
-  test('401 on bad signature', async () => {
-    cfg.E2B_WEBHOOK_SECRET = secret;
-    const res = await handleE2bWebhook('{}', () => 'bad-sig');
-    expect(res.status).toBe(401);
-  });
-
-  test('removes on sandbox.lifecycle.killed event', async () => {
-    cfg.E2B_WEBHOOK_SECRET = secret;
-    const body = JSON.stringify({ type: 'sandbox.lifecycle.killed', sandbox_id: 'sbx_e2b_1' });
-    const res = await handleE2bWebhook(body, e2bHeader(body, 'dlv_1'));
-    expect(res.status).toBe(200);
-    expect(removedCalls).toEqual(['sbx_e2b_1']);
-  });
-
-  test('stops on sandbox.lifecycle.paused event', async () => {
-    cfg.E2B_WEBHOOK_SECRET = secret;
-    const body = JSON.stringify({ type: 'sandbox.lifecycle.paused', sandbox_id: 'sbx_e2b_2' });
-    const res = await handleE2bWebhook(body, e2bHeader(body, 'dlv_2'));
-    expect(res.status).toBe(200);
-    expect(stoppedCalls).toEqual(['sbx_e2b_2']);
-  });
-
-  test('noop on sandbox.lifecycle.created', async () => {
-    cfg.E2B_WEBHOOK_SECRET = secret;
-    const body = JSON.stringify({ type: 'sandbox.lifecycle.created', sandbox_id: 'sbx_e2b_3' });
-    const res = await handleE2bWebhook(body, e2bHeader(body, 'dlv_3'));
-    expect(res.status).toBe(200);
-    expect(stoppedCalls).toEqual([]);
-    expect(removedCalls).toEqual([]);
-  });
-
-  test('dedupes repeated delivery', async () => {
-    cfg.E2B_WEBHOOK_SECRET = secret;
-    const body = JSON.stringify({ type: 'sandbox.lifecycle.killed', sandbox_id: 'sbx_e2b_4' });
-    await handleE2bWebhook(body, e2bHeader(body, 'dlv_dup'));
-    const second = await handleE2bWebhook(body, e2bHeader(body, 'dlv_dup'));
-    expect(second.body).toMatchObject({ deduped: true });
-    expect(removedCalls).toEqual(['sbx_e2b_4']);
   });
 });
 

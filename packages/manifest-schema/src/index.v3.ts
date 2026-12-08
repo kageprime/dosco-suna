@@ -21,7 +21,6 @@
 import { parseTriggerReaders, type TriggerReaders } from './trigger-readers';
 import { validateAgentPolicySetRefs } from './policy-sets';
 import {
-  AGENT_MODES_V2,
   CODEMODE_VALUES,
   CONTEXT_VALUES,
   EXTENSION_HARNESSES,
@@ -161,6 +160,9 @@ export interface AgentBlockV3 {
    */
   title?: string;
   description?: string;
+  /** Show this agent up front: in the sidebar and the composer's agent list. Nothing else differs between agents. */
+  primary?: boolean;
+  /** @deprecated Read as `primary: true` (`mode: primary`) or nothing (`all`, `subagent`): deprecation `agent-mode`. */
   mode?: 'primary' | 'subagent' | 'all';
   model?: string;
   variant?: string;
@@ -169,6 +171,7 @@ export interface AgentBlockV3 {
   steps?: number;
   options?: Record<string, unknown>;
   color?: string;
+  /** @deprecated Changes nothing: deprecation `agent-hidden`. */
   hidden?: boolean;
   prompt?: string;
   prompt_file?: string;
@@ -338,7 +341,7 @@ export interface ManifestV3 {
   spaces?: Record<string, SpaceV3>;
   /** Eval suites: name → a Harbor-style job config, or `config: <path>` to one (`./evals.ts`). */
   evals?: Record<string, Record<string, unknown>>;
-  /** Built-in agents the platform injects, keyed by built-in (`xera`). `true` adds it to the project; absent or `false` = off. `my_kortix` is still accepted from older files. */
+  /** Built-in agents the platform injects, keyed by built-in (`my_kortix`). `true` adds it to the project; absent or `false` = off. */
   builtin_agents?: Partial<Record<BuiltinAgentKey, boolean>>;
   agents: Record<string, AgentBlockV3>;
 }
@@ -400,6 +403,7 @@ const BEHAVIOR_KEYS_V3 = [
 /** Every key an `agents.<name>` block may hold. The agent page maps each to a row. */
 export const AGENT_BLOCK_KEYS_V3 = [
   'title',
+  'primary',
   ...BEHAVIOR_KEYS_V3,
   'prompt',
   'prompt_file',
@@ -505,23 +509,23 @@ export function validateManifestBody(parsed: Record<string, unknown>, issues: Ma
   validateEvals(parsed.evals, 'evals', issues, [...agents.keys()]);
 }
 
-/** The sidebar holds this many primary agents well (`agentTier` in @kortix/sdk). */
+/** The sidebar holds this many primary agents well. */
 const PRIMARY_AGENT_LIMIT = 7;
 
 /**
- * Warn past {@link PRIMARY_AGENT_LIMIT} enabled `mode: primary` agents: each one
+ * Warn past {@link PRIMARY_AGENT_LIMIT} enabled `primary: true` agents: each one
  * is a row in every person's sidebar. A warning, never an error: the manifest
  * still runs.
  */
 function warnOnManyPrimaryAgents(node: unknown, path: string, issues: ManifestIssue[]): void {
   if (!isTable(node)) return;
   const primary = Object.values(node).filter(
-    (block) => isTable(block) && block.mode === 'primary' && block.enabled !== false,
+    (block) => isTable(block) && (block.primary === true || block.mode === 'primary') && block.enabled !== false,
   ).length;
   if (primary <= PRIMARY_AGENT_LIMIT) return;
   issues.push({
     path,
-    message: `${primary} agents are mode: primary, and each one is a row in every person's sidebar. Keep ${PRIMARY_AGENT_LIMIT} or fewer: set mode: all on the agents triggers, channels or other agents start.`,
+    message: `${primary} agents have primary: true, and each one is a row in every person's sidebar. Keep ${PRIMARY_AGENT_LIMIT} or fewer: delete primary: true on the agents people do not talk to directly. Triggers, channels and other agents still start them.`,
     severity: 'warning',
   });
 }
@@ -639,11 +643,6 @@ function validRegistryName(name: string, where: string, issues: ManifestIssue[])
 /** `skills`: name → repository folder that holds `SKILL.md`; the folder's name is the skill's name. */
 function validateSkillsV3(node: unknown, path: string, issues: ManifestIssue[]): Set<string> {
   const names = new Set<string>(KORTIX_SKILL_NAMES);
-  for (const k of KORTIX_SKILL_NAMES) {
-    if (k.startsWith(KORTIX_SKILL_PREFIX)) {
-      names.add(k.slice(KORTIX_SKILL_PREFIX.length));
-    }
-  }
   for (const [name, folder] of registryEntries(node, path, 'skill name to folder', issues)) {
     const where = `${path}.${name}`;
     if (!validRegistryName(name, where, issues)) continue;
@@ -779,8 +778,8 @@ function validatePiSourceV3(value: unknown, where: string, issues: ManifestIssue
 
 // ─── Agents ────────────────────────────────────────────────────────────────
 
-/** Declared agent name → its `mode` and `enabled`, for cross-references. */
-type AgentScanV3 = Map<string, { mode: string; enabled: boolean }>;
+/** Declared agent name → its `enabled`, for cross-references. */
+type AgentScanV3 = Map<string, { enabled: boolean }>;
 
 function validateAgentsV3(node: unknown, path: string, registry: RegistryV3, issues: ManifestIssue[]): AgentScanV3 {
   const agents: AgentScanV3 = new Map();
@@ -795,13 +794,10 @@ function validateAgentsV3(node: unknown, path: string, registry: RegistryV3, iss
       continue;
     }
     const block = isTable(entry) ? entry : {};
-    agents.set(name, {
-      mode: typeof block.mode === 'string' ? block.mode : 'all',
-      enabled: block.enabled !== false,
-    });
+    agents.set(name, { enabled: block.enabled !== false });
   }
   // The agents any agent may start: built once, so the check grows with the agents, not agents × agents.
-  const pool = new Set([...agents].filter(([, scan]) => scan.enabled && scan.mode !== 'primary').map(([name]) => name));
+  const pool = new Set([...agents].filter(([, scan]) => scan.enabled).map(([name]) => name));
   for (const [name, entry] of Object.entries(node)) {
     if (agents.has(name)) validateAgentBlockV3(name, entry, `${path}.${name}`, registry, pool, issues);
   }
@@ -813,7 +809,7 @@ function validateAgentBlockV3(
   entry: unknown,
   where: string,
   registry: RegistryV3,
-  /** The declared, enabled agents of mode `subagent` or `all`. */
+  /** The declared, enabled agents. */
   pool: ReadonlySet<string>,
   issues: ManifestIssue[],
 ): void {
@@ -858,8 +854,8 @@ function validateAgentBlockV3(
     }
   }
   validateProgramAgentV3(entry, where, issues);
-  if (entry.enabled !== undefined && typeof entry.enabled !== 'boolean') {
-    issues.push({ path: `${where}.enabled`, message: 'must be a boolean.', severity: 'error' });
+  for (const key of ['enabled', 'primary'] as const) {
+    if (entry[key] !== undefined && typeof entry[key] !== 'boolean') issues.push({ path: `${where}.${key}`, message: 'must be a boolean.', severity: 'error' });
   }
   if (entry.codemode !== undefined && !(CODEMODE_VALUES as readonly unknown[]).includes(entry.codemode)) {
     issues.push({ path: `${where}.codemode`, message: `must be one of: ${CODEMODE_VALUES.join(', ')}.`, severity: 'error' });
@@ -920,7 +916,7 @@ function validateNamedGrantV3(value: unknown, where: string, label: string, know
     issues.push({
       path: where,
       message: label === 'subagents'
-        ? `not a declared, enabled subagent (mode subagent or all, not this agent): ${unknown.join(', ')}.`
+        ? `not a declared, enabled agent (not this agent): ${unknown.join(', ')}.`
         : `not registered under \`${label}\`: ${unknown.join(', ')}.`,
       severity: 'error',
     });
@@ -971,10 +967,9 @@ function validateToolGrantV3(value: unknown, where: string, known: Set<string>, 
 /**
  * `builtin_agents`: built-in key → on/off. `true` = on. Absent or `false` = off,
  * like an agent the file does not declare. A built-in's
- * slug (`mykortix` for Xera, and its old `meta`) is reserved whatever the switch says: the
+ * slug (`mykortix` for My Kortix, and its old `meta`) is reserved whatever the switch says: the
  * platform keys that slug's grant, prompt and sandbox, so a declared block
- * would never run as written. `xera` is the key; `my_kortix` is still accepted
- * from older files.
+ * would never run as written.
  */
 function validateBuiltinAgentsV3(node: unknown, path: string, agents: AgentScanV3, issues: ManifestIssue[]): void {
   if (node !== undefined && node !== null) {
@@ -1001,7 +996,7 @@ function validateBuiltinAgentsV3(node: unknown, path: string, agents: AgentScanV
   }
 }
 
-/** Does `builtin_agents` turn Xera on (`xera: true`, or the older `my_kortix: true`)? */
+/** Does `builtin_agents` turn My Kortix on (`my_kortix: true`)? */
 function xeraDeclaredOn(node: unknown): boolean {
   return declaredBuiltinAgentValue(node, 'xera') === true;
 }

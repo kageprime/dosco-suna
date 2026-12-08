@@ -2,11 +2,9 @@
  * Platinum implementation of `SandboxProviderAdapter`.
  *
  * Platinum templates ARE the "snapshots" (GET/DELETE /v1/templates). Building
- * does exactly what Daytona does — ship the staged build context (user
- * Dockerfile + Dosco runtime layer) to the provider and let it build
- * server-side. Daytona uses Image.fromDockerfile(); Platinum uses
- * `POST /v1/templates/from-build` (tar.gz of the same context staged by
- * snapshots/build-context.ts, so the produced image is identical). Platinum's
+ * ships the staged build context (user Dockerfile + Dosco runtime layer) to
+ * the provider and lets it build server-side: `POST /v1/templates/from-build`
+ * (tar.gz of the context staged by snapshots/build-context.ts). Platinum's
  * host then runs `podman build` + bakes its microVM init/agent, same as its
  * from-spec path.
  */
@@ -44,11 +42,11 @@ const BUILD_ATTEMPTS = 3;
 // Platinum's POST /v1/templates/from-build hard-caps size_mb at this value (see
 // platinum apps/api/src/api/templates.ts ORG_MAX_SIZE_MB + the from-build zod).
 // The build ext4 is a FLOOR Platinum grows-to-fit, so clamping the build ceiling
-// does NOT shrink the runtime disk (default_disk_gb stays the full spec) — it only
+// does NOT shrink the runtime disk (default_disk_gb stays the full spec) â€” it only
 // stops oversize-disk templates from being rejected with a raw "size_mb too_big"
 // 400. Single source of truth for the build-size contract; keep in sync w/ Platinum.
 export const PLATINUM_MAX_BUILD_SIZE_MB = 20480;
-/** Floor for the PLATINUM_BUILD_SIZE_MB knob below — small enough that no real
+/** Floor for the PLATINUM_BUILD_SIZE_MB knob below â€” small enough that no real
  *  Dosco image could ever build into anything smaller, so a misconfigured
  *  knob can never clamp the build ceiling into a guaranteed-to-fail range. */
 export const PLATINUM_MIN_BUILD_SIZE_MB = 1024;
@@ -56,7 +54,7 @@ export const PLATINUM_MIN_BUILD_SIZE_MB = 1024;
 /**
  * Build-ceiling env knob for `size_mb`, read LAZILY on EVERY call rather than
  * captured once as a module-load const. This module is imported ONCE and
- * shared across the whole `bun test` process (bun's module cache) — a
+ * shared across the whole `bun test` process (bun's module cache) â€” a
  * module-load const would freeze whichever suite's env happened to be set
  * first for every OTHER suite in the same run, making a const-based knob
  * untestable. build-context.ts's artifact-path consts document and abolish
@@ -64,8 +62,8 @@ export const PLATINUM_MIN_BUILD_SIZE_MB = 1024;
  * `process.env` fresh per call is behaviour-neutral in production, where the
  * env is set once before the process starts.
  *
- * DEPLOY-NEUTRAL: the default is `PLATINUM_MAX_BUILD_SIZE_MB` itself — today's
- * effective ceiling — so shipping this knob changes NOTHING until an operator
+ * DEPLOY-NEUTRAL: the default is `PLATINUM_MAX_BUILD_SIZE_MB` itself â€” today's
+ * effective ceiling â€” so shipping this knob changes NOTHING until an operator
  * explicitly sets `PLATINUM_BUILD_SIZE_MB` below the provider cap, after
  * verifying the Platinum build fleet supports grow-to-fit at that size.
  * Clamped to [PLATINUM_MIN_BUILD_SIZE_MB, PLATINUM_MAX_BUILD_SIZE_MB]: never
@@ -80,17 +78,17 @@ export function platinumBuildSizeMb(): number {
   return Math.min(PLATINUM_MAX_BUILD_SIZE_MB, Math.max(PLATINUM_MIN_BUILD_SIZE_MB, raw));
 }
 
-/** Distinct, greppable log/error token for the size-cap build-failure class —
+/** Distinct, greppable log/error token for the size-cap build-failure class â€”
  *  lets an operator search logs/Sentry for exactly this failure mode. */
 export const PLATINUM_SIZE_CAP_LOG_TOKEN = 'PLATINUM_SIZE_CAP_EXCEEDED';
 
 /**
- * A build ext4 ceiling too small for the image content — wrapped with
+ * A build ext4 ceiling too small for the image content â€” wrapped with
  * remediation naming the `PLATINUM_BUILD_SIZE_MB` env knob an operator would
  * raise, plus PLATINUM_SIZE_CAP_LOG_TOKEN, so this failure class is
  * recognizable in logs/Sentry without decoding a raw provider 400 body or an
  * opaque "build failed". NEVER retried (see isRetryablePlatinumBuildError,
- * isPlatinumSizeCapBuildFailure below) — the SAME content at the SAME ceiling
+ * isPlatinumSizeCapBuildFailure below) â€” the SAME content at the SAME ceiling
  * fails identically every time, so retrying only burns a BUILD_ATTEMPTS slot.
  */
 export class PlatinumSizeCapBuildError extends Error {
@@ -98,7 +96,7 @@ export class PlatinumSizeCapBuildError extends Error {
     const causeMsg = cause instanceof Error ? cause.message : String(cause);
     super(
       `${PLATINUM_SIZE_CAP_LOG_TOKEN}: Platinum template ${snapshotName}'s build ext4 ceiling ` +
-        `is too small for its image content and can never fit — raise the ` +
+        `is too small for its image content and can never fit â€” raise the ` +
         `PLATINUM_BUILD_SIZE_MB env knob (clamped to [${PLATINUM_MIN_BUILD_SIZE_MB}, ` +
         `${PLATINUM_MAX_BUILD_SIZE_MB}]) or shrink the image, then rebuild. Original error: ` +
         `${causeMsg.slice(0, 300)}`,
@@ -109,12 +107,12 @@ export class PlatinumSizeCapBuildError extends Error {
 
 /**
  * True iff `err` is Platinum's HOST-SIDE terminal rejection of a build ext4
- * ceiling too small for the image content — either the `from-build`
+ * ceiling too small for the image content â€” either the `from-build`
  * registration's `400 size_mb too_big` (Platinum's from-build zod rejecting a
  * ceiling above its own cap) or an ENOSPC-shaped failure from the async
  * podman build itself outgrowing a ceiling an operator lowered below what the
  * image needs via PLATINUM_BUILD_SIZE_MB (only reachable once that knob is set
- * below today's deploy-neutral default — see platinumBuildSizeMb above). Both
+ * below today's deploy-neutral default â€” see platinumBuildSizeMb above). Both
  * are DETERMINISTIC "this size can never fit" failures, never transient.
  */
 export function isPlatinumSizeCapBuildFailure(err: unknown): boolean {
@@ -130,14 +128,14 @@ export function isPlatinumSizeCapBuildFailure(err: unknown): boolean {
 }
 
 /**
- * Retry only stale-context (staging disturbed before the S3 upload — API restart
+ * Retry only stale-context (staging disturbed before the S3 upload â€” API restart
  * mid-build / tmp sweep) and transient transport (S3 PUT / gateway). A real build
- * failure ('template … build failed') is NOT retried — that's a genuine error,
+ * failure ('template â€¦ build failed') is NOT retried â€” that's a genuine error,
  * not something a fresh stage would fix.
  *
  * One activate-timeout shape IS retried: `waitForActive` throwing "did not
  * become ready (last state: missing)" means the template NEVER appeared via
- * `GET /v1/templates` for the entire ACTIVATE_DEADLINE_MS poll window — not
+ * `GET /v1/templates` for the entire ACTIVATE_DEADLINE_MS poll window â€” not
  * "building", not "failed", just never registered at all. That is distinct
  * from an explicit 'failed' state (a genuine build error, never retried here)
  * and points at a registration-pipeline flake on Platinum's side rather than a
@@ -145,14 +143,14 @@ export function isPlatinumSizeCapBuildFailure(err: unknown): boolean {
  * 2026-07-18 dev incident: a `from-build` registration silently never
  * produced a template (stuck ~15min on `state: missing`, on one dev
  * sandbox), while a fresh build attempt for a
- * different content hash minutes later succeeded on its very first try — so a
+ * different content hash minutes later succeeded on its very first try â€” so a
  * same-process retry is a real, bounded (BUILD_ATTEMPTS) mitigation, not a
  * blind retry-forever. A build that reaches any OTHER observed state
- * ('building', 'pending', …) before failing is a real failure and still
+ * ('building', 'pending', â€¦) before failing is a real failure and still
  * excluded, same as 'failed'.
  */
 export function isRetryablePlatinumBuildError(err: unknown): boolean {
-  // A build ceiling too small for the image content can never fit — retrying
+  // A build ceiling too small for the image content can never fit â€” retrying
   // burns a BUILD_ATTEMPTS slot on an outcome that repeats identically. Checked
   // FIRST, ahead of the substring heuristics below, so this class is pinned
   // non-retryable even if a raw ENOSPC/too_big message happens to also contain
@@ -160,15 +158,15 @@ export function isRetryablePlatinumBuildError(err: unknown): boolean {
   if (isPlatinumSizeCapBuildFailure(err)) return false;
   // An explicit `state: failed` is a genuine build error. It now carries the
   // build log's failing lines, which can contain any of the transient
-  // substrings below ("no such file", "timeout", "network") — so it must be
+  // substrings below ("no such file", "timeout", "network") â€” so it must be
   // decided before them, by type or (re-wrapped) by its message prefix.
   if (err instanceof PlatinumTemplateBuildFailedError) return false;
   const m = (err instanceof Error ? err.message : String(err)).toLowerCase();
   if (PLATINUM_BUILD_FAILED_RE.test(m)) return false;
   // Platinum answers 429 for TWO opposite conditions, and only one is transient:
-  //   - `rate_limited` (server.ts) — the per-org mutation-rate bucket
+  //   - `rate_limited` (server.ts) â€” the per-org mutation-rate bucket
   //     (PT_ORG_MUT_RATE, 20 req/s). Transient; retrying is right.
-  //   - `org_template_quota_exceeded` (api/templates.ts pickBuildHost) — the
+  //   - `org_template_quota_exceeded` (api/templates.ts pickBuildHost) â€” the
   //     per-org COUNT cap on live templates (tiers 10/50/500). It clears only
   //     when the quota GC (snapshots/quota-gc.ts, one pass per maintenance
   //     sweep) deletes superseded templates, minutes later. So burning
@@ -182,7 +180,7 @@ export function isRetryablePlatinumBuildError(err: unknown): boolean {
     m.includes('timeout') || m.includes('timed out') || m.includes('econnreset') ||
     m.includes('econnrefused') || m.includes('network') || m.includes('gateway') ||
     m.includes(' 502') || m.includes(' 503') || m.includes(' 504') ||
-    // Rate limiting is transient by definition — failing the build on a 429
+    // Rate limiting is transient by definition â€” failing the build on a 429
     // re-queues the whole bake later, generating more traffic, not less.
     m.includes(' 429') || m.includes('too many requests') ||
     m.includes('last state: missing')
@@ -190,7 +188,7 @@ export function isRetryablePlatinumBuildError(err: unknown): boolean {
 }
 
 /**
- * kortix.yaml `container_runtime: true` → Platinum `kernel_modules: "container"`
+ * kortix.yaml `container_runtime: true` â†’ Platinum `kernel_modules: "container"`
  * on /v1/templates/from-build: the rootfs gets the full guest kernel module
  * tree, so dockerd can use bridge + overlay + netfilter. An API older than the
  * field strips it, and it cannot cancel the build it queued (DELETE answers 409
@@ -244,7 +242,7 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
     for (let attempt = 1; attempt <= BUILD_ATTEMPTS; attempt++) {
       try {
         // Return the EXACT external template id the build proved
-        // (requireExternalTemplateId inside buildOnce) — threaded to the caller
+        // (requireExternalTemplateId inside buildOnce) â€” threaded to the caller
         // so the transition runner pins THAT id, never a name-list re-derivation.
         const result = await this.buildOnce(input, userDockerfile, tap);
         return result;
@@ -253,7 +251,7 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
         if (!isRetryablePlatinumBuildError(err) || attempt === BUILD_ATTEMPTS) throw err;
         const msg = err instanceof Error ? err.message : String(err);
         console.warn(
-          `[snapshots] platinum build attempt ${attempt}/${BUILD_ATTEMPTS} for ${input.snapshotName} failed — re-staging + retrying: ${msg.slice(0, 120)}`,
+          `[snapshots] platinum build attempt ${attempt}/${BUILD_ATTEMPTS} for ${input.snapshotName} failed â€” re-staging + retrying: ${msg.slice(0, 120)}`,
         );
         await new Promise((r) => setTimeout(r, 2_000 * attempt));
       }
@@ -263,9 +261,9 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
 
   /** One build attempt: stage a FRESH context, ship it, register, wait active.
    *  Re-staged per attempt by buildSnapshot so a context disturbed between
-   *  staging and the S3 upload self-heals (mirrors the daytona adapter). */
+   *  staging and the S3 upload self-heals. */
   private async buildOnce(input: BuildableTemplate, userDockerfile: string, tap?: BuildLogTap): Promise<BuildSnapshotResult> {
-    // Stage the SAME context Daytona builds (Dockerfile + agent/cli/entrypoint/…).
+    // Stage the build context (Dockerfile + agent/cli/entrypoint/â€¦).
     const ctx = await stageRuntimeBuildContext({
       snapshotName: input.snapshotName,
       userDockerfile,
@@ -277,19 +275,19 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
     try {
       await tarBuildContext(ctx.contextDir, tarPath);
 
-      // Contexts are 100s of MB (baked agent + CLI binaries) — too big for the
+      // Contexts are 100s of MB (baked agent + CLI binaries) â€” too big for the
       // API gateway's body cap, so upload DIRECTLY to object storage via a
       // presigned PUT (phase 1 + 2), then register the build (phase 3). The
       // build itself still happens server-side on Platinum (podman build).
       console.info(`[snapshots] ${input.snapshotName}: presign + upload build context to Platinum (slug="${input.slug}")`);
-      // STREAM the upload — Bun.file() sends the tarball in chunks, so a
+      // STREAM the upload â€” Bun.file() sends the tarball in chunks, so a
       // 100s-of-MB context uploads in constant memory. The previous
       // new Uint8Array(await readFile()) buffered the ENTIRE tarball (twice) in
       // RAM and OOMKilled the 512Mi api pod (exit 137), 502-ing every session
-      // whose request hit the crashing replica. Daytona never buffers — its SDK
-      // streams the context — so this brings the Platinum path to parity.
+      // whose request hit the crashing replica. Streaming the context keeps
+      // memory flat.
       // uploadWithRetry re-presigns + retries on a transient S3 408/timeout/5xx
-      // (see its doc comment) — context_s3_key below is whichever attempt won.
+      // (see its doc comment) â€” context_s3_key below is whichever attempt won.
       //
       // A regional image is built in its region: both phases name it, so the
       // context lands in that region's bucket and a build host there reads it.
@@ -314,12 +312,12 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
           name: input.snapshotName,
           context_s3_key,
           dockerfile: ctx.dockerfileName,
-          // Build-time ext4 ceiling — DECOUPLED from the runtime disk (default_disk_gb
+          // Build-time ext4 ceiling â€” DECOUPLED from the runtime disk (default_disk_gb
           // below), which always stays the FULL spec: Platinum grows ext4 to fit, so
           // the artifact consumes only image+headroom (a ~9.4 GiB kortix image builds
           // fine into a 20 GiB ceiling). Three terms, each capping a different thing:
           // platinumBuildSizeMb() is the operator-tunable knob (env
-          // PLATINUM_BUILD_SIZE_MB, default = PLATINUM_MAX_BUILD_SIZE_MB — i.e.
+          // PLATINUM_BUILD_SIZE_MB, default = PLATINUM_MAX_BUILD_SIZE_MB â€” i.e.
           // deploy-neutral until an operator explicitly lowers it); diskGb * MB_PER_GB
           // keeps a small-disk template's ceiling no larger than it needs; PLATINUM_
           // MAX_BUILD_SIZE_MB is Platinum's own from-build hard cap (>20 GiB-disk
@@ -339,7 +337,7 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
         }),
       });
       // PHASE 2 EXACT ID: from-build MUST hand back a non-empty template id. We
-      // poll THAT id (never the truncated name list) — see waitForActive.
+      // poll THAT id (never the truncated name list) â€” see waitForActive.
       const externalId = requireExternalTemplateId(registered?.id, `from-build for ${input.snapshotName}`);
       const kernelModulesWarning = kernelModules.missing(registered);
       if (kernelModulesWarning) {
@@ -347,12 +345,12 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
         tap?.onLine?.(kernelModulesWarning);
       }
       await waitForActive(input.snapshotName, tap, externalId, this.client);
-      // FIX-B: hand the EXACT proven id back to the caller (ppwarm → transition
-      // runner) — no name-list re-derivation downstream.
+      // FIX-B: hand the EXACT proven id back to the caller (ppwarm â†’ transition
+      // runner) â€” no name-list re-derivation downstream.
       return { externalTemplateId: externalId };
     } catch (err) {
       // A too-small build ceiling is a DETERMINISTIC "this size can never fit"
-      // failure — wrap it with remediation (naming PLATINUM_BUILD_SIZE_MB) and
+      // failure â€” wrap it with remediation (naming PLATINUM_BUILD_SIZE_MB) and
       // the greppable log token BEFORE buildSnapshot's retry loop above sees it
       // via isRetryablePlatinumBuildError, so it's recognizable in logs without
       // decoding a raw provider 400 / opaque "build failed". Every other error
@@ -370,7 +368,7 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
    * Ships just the agent .gz via the same presign path; the host debugfs-swaps it
    * into the predecessor's materialized rootfs + re-chunks (CAS delta). The caller
    * uses this ONLY when the user image is unchanged AND the predecessor is active
-   * on Platinum — otherwise it falls back to a normal buildSnapshot.
+   * on Platinum â€” otherwise it falls back to a normal buildSnapshot.
    */
   async swapAgent(
     newSnapshotName: string,
@@ -379,7 +377,7 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
   ): Promise<BuildSnapshotResult> {
     const { gzPath, cleanup } = await stageAgentBinaryGz();
     try {
-      // uploadWithRetry — streamed + retried on transient S3 failure; see buildOnce.
+      // uploadWithRetry â€” streamed + retried on transient S3 failure; see buildOnce.
       // Platinum patches in the SOURCE template's region, on a host that reads
       // the patch file from that region's bucket, so the presign names it too.
       const context_s3_key = await uploadWithRetry(
@@ -390,7 +388,7 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
         gzPath,
       );
       // Platinum's GENERAL file-patch primitive: patch our one changed file (the
-      // kortix-agent binary) into the predecessor's rootfs — no rebuild. The guest
+      // kortix-agent binary) into the predecessor's rootfs â€” no rebuild. The guest
       // path is OURS to specify (Platinum is file-agnostic); /usr/local/bin/kortix-agent
       // is where our runtime layer (dockerfile-layer.ts) installs it. mode 0100755 =
       // executable (debugfs `write` lands 0644 otherwise).
@@ -402,7 +400,7 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
           files: [{ s3_key: context_s3_key, guest_path: '/usr/local/bin/kortix-agent', mode: 0o100755 }],
         }),
       });
-      // PHASE 2 EXACT ID: from-patch MUST return a non-empty id — poll it, never
+      // PHASE 2 EXACT ID: from-patch MUST return a non-empty id â€” poll it, never
       // the name list.
       const externalId = requireExternalTemplateId(patched?.id, `from-patch for ${newSnapshotName}`);
       await waitForActive(newSnapshotName, undefined, externalId, this.client);
@@ -421,7 +419,7 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
     } catch (err) {
       // See isPlatinumAuthFailure's doc comment: a dead/revoked key must
       // propagate so callers (the provider-migration workflow) classify it as
-      // PERMANENT, not silently degrade to 'unknown' → indeterminate → retry.
+      // PERMANENT, not silently degrade to 'unknown' â†’ indeterminate â†’ retry.
       if (isPlatinumAuthFailure(err)) throw err;
       return 'unknown';
     }
@@ -476,13 +474,13 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
   }
 
   /**
-   * Resolve the EXACT Platinum template id backing a built snapshot name — the
+   * Resolve the EXACT Platinum template id backing a built snapshot name â€” the
    * durable "external_template_id" a provider-migration transition tracks (spec:
    * track by the id Platinum returns, not a truncated name listing). Best-effort
    * audit provenance: the AUTHORITATIVE readiness signal remains
    * getSnapshotState; a null here just means the id couldn't be resolved right
    * now (never a failure). Once #5207's by-id build wait lands, the build itself
-   * already polls this id internally — this method only persists it for the
+   * already polls this id internally â€” this method only persists it for the
    * transition record + reconciler re-verification.
    */
   async getSnapshotExternalId(snapshotName: string): Promise<string | null> {
@@ -499,7 +497,7 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
    * PHASE 2 EXACT ID: verify readiness by the durable EXTERNAL template id (what
    * a transition persisted), not the name. `GET /v1/templates/:id` reads the
    * exact row Platinum created, so it can never miss it behind the 50-row
-   * name-list pagination. A 404 = the id is gone → 'missing'. An auth failure
+   * name-list pagination. A 404 = the id is gone â†’ 'missing'. An auth failure
    * propagates (same rationale as getSnapshotState) so a dead key is classified
    * permanent rather than degraded to 'unknown'. Used by the reconciler to
    * re-verify an activated transition against its recorded id.
@@ -551,7 +549,7 @@ export class PlatinumAdapter implements SandboxProviderAdapter {
 
   async listSnapshots(): Promise<Array<{ name: string }>> {
     if (!this.client.isConfigured()) return [];
-    // FIX-C: walk the FULL paginated list — the reaper needs every superseded
+    // FIX-C: walk the FULL paginated list â€” the reaper needs every superseded
     // ppwarm image, not just the first 50 (created_at DESC), or an older tip past
     // page 1 lingers forever. A listing FAILURE throws (never returns a truncated
     // list the caller would mistake for "these are all the templates").

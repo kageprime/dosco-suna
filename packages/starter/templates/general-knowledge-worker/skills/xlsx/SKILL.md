@@ -14,6 +14,16 @@ Apply root `AGENTS.md` section **Deeper, not bigger. This is the most important 
 
 ## User-Facing Delivery
 
+Publish the finished workbook to the Library so people open it as a real
+spreadsheet and download it with one click:
+
+```bash
+kortix artifacts publish budget.xlsx --title "2027 budget"
+```
+
+A plain table with no formulas or formatting may be a `.csv`. Never deliver a
+spreadsheet as an HTML page. Load `kortix-artifacts` for sharing and naming.
+
 When reporting back to the user:
 
 - describe what the spreadsheet does, not which library created it

@@ -20,6 +20,7 @@
  * (`routes/session-reminders.ts`): who may prompt that session decides. An
  * agent-target one takes the trigger gates (`project.trigger.*`).
  */
+import { fireTriggerNow } from '../lib/trigger-fire-now';
 import { createRoute, z } from '@hono/zod-openapi';
 import { WorkspaceSchedulingStateSchema } from '@kortix/api-contract';
 import type { Context } from 'hono';
@@ -33,13 +34,12 @@ import { getRequestOnBehalfOf } from '../../middleware/on-behalf-of';
 import { auth, errors, json, lenientBody } from '../../openapi';
 import { readJsonObject } from '../../shared/http-body';
 import type { AppEnv } from '../../types';
-import { getCrById } from '../change-requests';
 import { validateEventTrigger } from '../trigger-events/catalog';
 import { reconcileEventSubscriptionsFromCatalog } from '../trigger-events/subscriptions';
-import { recordTriggerRun, triggerRunFromFire } from '../trigger-execution-store';
 import { initialTriggerScheduleSlot } from '../trigger-schedule';
 import type { GitTriggerSpec } from '../triggers';
 import { assertProjectCapability, loadProjectForUser } from '../lib/access';
+import { triggerSourceProblem } from '../lib/trigger-source-access';
 import { resolveAndAuthorizeAgent } from '../lib/agent-access';
 import { projectsApp } from '../lib/app';
 import {
@@ -54,10 +54,9 @@ import {
   serializeDeclaredTrigger,
   serializeRuntimeTrigger,
 } from '../lib/runtime-triggers';
-import { assertMayRunAgent } from '../lib/http-agent-access';
+import { authorizeHandlerAgent, handlerAppProblem } from '../lib/handler-agent';
 import { setSessionReminderEnabled } from '../lib/session-reminders';
-import { loadTriggersForResponse, validateAppTriggerTarget } from '../lib/trigger-draft';
-import { fireGitTrigger, markGitTriggerFired } from '../lib/trigger-fire';
+import { loadTriggersForResponse } from '../lib/trigger-draft';
 import { deleteTriggerWatchers, triggerWatcherOf, upsertTriggerWatcher } from '../lib/trigger-watchers';
 import { validateWebhookSecretConfiguration } from '../lib/webhook-secret-policy';
 import {
@@ -90,7 +89,9 @@ async function holds(c: Context<AppEnv>, loaded: NonNullable<Awaited<ReturnType<
 }
 
 /** The source checks `POST /triggers` makes, for a runtime spec. Null when it may be stored. */
-async function sourceProblem(c: Context<AppEnv>, projectId: string, metadata: unknown, spec: GitTriggerSpec) {
+async function sourceProblem(c: Context<AppEnv>, loaded: NonNullable<Awaited<ReturnType<typeof loadProjectForUser>>>, spec: GitTriggerSpec) {
+  const projectId = loaded.row.projectId;
+  const metadata = loaded.row.metadata;
   if (spec.type === 'event') {
     const disabled = requireFeatureFlag(c, metadata, 'event_triggers');
     if (disabled) return disabled;
@@ -98,19 +99,15 @@ async function sourceProblem(c: Context<AppEnv>, projectId: string, metadata: un
     if (problem) return c.json({ error: problem }, 400);
   }
   if (spec.type === 'app' && spec.app) {
-    const problem = await validateAppTriggerTarget(projectId, spec.app);
+    const problem = await handlerAppProblem(c, loaded, spec.app);
     if (problem) return c.json({ error: problem }, 400);
   }
   if (spec.type === 'webhook' && spec.secretEnv) {
     const problem = await validateWebhookSecretConfiguration({ projectId, secretEnv: spec.secretEnv });
     if (problem) return c.json(problem, 409);
   }
-  if (spec.type === 'change_request' && spec.changeRequest?.crId) {
-    const cr = await getCrById(spec.changeRequest.crId, projectId);
-    if (!cr) return c.json({ error: `Change request "${spec.changeRequest.crId}" was not found in this project.` }, 400);
-    // Store the canonical id: a `#12` or `12` the caller sent must match the merge's cr_id.
-    spec.changeRequest = { ...spec.changeRequest, crId: cr.crId };
-  }
+  const problem = await triggerSourceProblem(c, loaded, spec);
+  if (problem) return c.json({ error: problem.error }, problem.status);
   return null;
 }
 
@@ -145,6 +142,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/triggers/all',
+      operationId: 'triggers.list_all',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'List the kortix.yaml and runtime triggers of a project',
       description:
@@ -196,6 +196,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/triggers/runtime',
+      operationId: 'triggers.runtime.create',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_CREATE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Create a runtime trigger',
       description:
@@ -208,9 +211,12 @@ export function registerRuntimeTriggersRoutes(): void {
           name: z.string().optional().openapi({ description: 'Label.' }),
           source: z.record(z.string(), z.any()).openapi({
             description:
-              '{ type: "schedule", every | cron | at | in, timezone? } · { type: "webhook", secret_env } · { type: "event", connector, event, config?, account? } · { type: "app", app, expect_event_within? } (5m–30d: no App event for that long alerts its owner) · { type: "change_request", cr_id?, base? }',
+              '{ type: "schedule", every | cron | at | in, timezone? } · { type: "webhook", secret_env } · { type: "event", connector, event, config?, account? } · { type: "log", event | events, source?, subject?, expect_event_within? } (any workspace event type or glob: App events are app.<slug>.<name>, a merge is change_request.merged; expect_event_within, 5m–30d, on the events of one App: no event for that long alerts its owner) · legacy, still accepted: { type: "app", app, expect_event_within? } · { type: "change_request", cr_id?, base? }',
           }),
-          target: z.record(z.string(), z.any()).openapi({ description: '{ session_id } wakes that session; { agent } starts a new session of that agent.' }),
+          target: z.record(z.string(), z.any()).openapi({
+            description:
+              '{ session_id } wakes that session; { agent } starts a new session of that agent; { app, path?, method?, payload? } calls that App route with the event (deterministic code, no agent).',
+          }),
         }) } } },
       },
       responses: {
@@ -238,7 +244,7 @@ export function registerRuntimeTriggersRoutes(): void {
           promptAuthorUserId: agentCaller ? null : loaded.userId,
         });
         if ('error' in spec) return c.json({ error: spec.error }, 400);
-        const problem = await sourceProblem(c, projectId, loaded.row.metadata, spec);
+        const problem = await sourceProblem(c, loaded, spec);
         if (problem) return problem;
         const firstFireAt = parsed.reminderDraft?.firstFireAt ?? initialTriggerScheduleSlot(spec, now);
         const created = await createSessionTrigger(c, access, spec, firstFireAt, now);
@@ -250,13 +256,21 @@ export function registerRuntimeTriggersRoutes(): void {
       const loaded = await loadProjectForUser(c, projectId, 'read');
       if (!loaded) return c.json({ error: 'Not found' }, 404);
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_TRIGGER_CREATE);
-      // ponytail: `default` resolves at fire time, as for a kortix.yaml trigger; a named agent is checked now.
-      if (parsed.target.agent !== 'default') {
-        await assertMayRunAgent(c, loaded.row.accountId, projectId, parsed.target.agent, PROJECT_ACTIONS.PROJECT_TRIGGER_CREATE);
+      // A handler never runs wider than its creator: the agent it starts (`default` resolved)
+      // must be one the caller may run now, and an App target must be an App of this workspace.
+      if (parsed.target.kind === 'agent') {
+        await authorizeHandlerAgent(c, loaded, parsed.target.agent, PROJECT_ACTIONS.PROJECT_TRIGGER_CREATE);
       }
-      const spec = runtimeTriggerSpec({ id, body: parsed, agent: parsed.target.agent, now });
-      if ('error' in spec) return c.json({ error: spec.error }, 400);
-      const problem = await sourceProblem(c, projectId, loaded.row.metadata, spec);
+      if (parsed.target.kind === 'app') {
+        const missing = await handlerAppProblem(c, loaded, parsed.target.app);
+        if (missing) return c.json({ error: missing }, 400);
+      }
+      const built = runtimeTriggerSpec({ id, body: parsed, agent: parsed.target.kind === 'agent' ? parsed.target.agent : 'default', now });
+      if ('error' in built) return c.json({ error: built.error }, 400);
+      // The session that built the handler, when an agent did: `kortix triggers ls` names it.
+      const creatorSession = callerKortixSessionId(c);
+      const spec: GitTriggerSpec = creatorSession ? { ...built, createdBySession: creatorSession } : built;
+      const problem = await sourceProblem(c, loaded, spec);
       if (problem) return problem;
       const row = await insertRuntimeAgentTrigger({
         projectId,
@@ -276,6 +290,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/triggers/scheduling-state',
+      operationId: 'triggers.scheduling_state.get',
+      'x-kortix-action': 'project.trigger.read',
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Whether triggers are paused, and what the caller may do',
       description:
@@ -300,6 +317,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/triggers/runtime/{id}',
+      operationId: 'triggers.runtime.get',
+      'x-kortix-action': 'project.trigger.read',
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Read one runtime trigger',
       description: 'The runtime trigger, with `scheduling`. A session-target one takes the loop gates; an agent-target one project.trigger.read.',
@@ -329,6 +349,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/triggers/runtime/{id}',
+      operationId: 'triggers.runtime.update',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_UPDATE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Pause or resume a runtime trigger, or let it run while triggers are paused',
       description:
@@ -374,6 +397,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'delete',
       path: '/{workspaceId}/triggers/runtime/{id}',
+      operationId: 'triggers.runtime.delete',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_DELETE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Delete a runtime trigger',
       ...auth,
@@ -404,6 +430,9 @@ export function registerRuntimeTriggersRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/triggers/runtime/{id}/run',
+      operationId: 'triggers.runtime.run',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_TRIGGER_FIRE,
+      'x-kortix-exposure': 'agent',
       tags: ['triggers'],
       summary: 'Run a runtime trigger now',
       description: 'One fire with an empty payload. The schedule does not move.',
@@ -424,19 +453,27 @@ export function registerRuntimeTriggersRoutes(): void {
         return runReminderResponse(c, access, row.slug);
       }
       await assertProjectCapability(c, loaded.userId, loaded.row.accountId, projectId, PROJECT_ACTIONS.PROJECT_TRIGGER_FIRE, { type: 'trigger', id: row.slug });
-      if (spec.agent !== 'default') {
-        await assertMayRunAgent(c, loaded.row.accountId, projectId, spec.agent, PROJECT_ACTIONS.PROJECT_TRIGGER_FIRE);
+      if (spec.target?.app) {
+        // Running a handler that calls an App: the caller must be allowed to use that App.
+        const problem = await handlerAppProblem(c, loaded, spec.target.app);
+        if (problem) return c.json({ error: problem }, 403);
+      } else {
+        await authorizeHandlerAgent(c, loaded, spec.agent, PROJECT_ACTIONS.PROJECT_TRIGGER_FIRE);
       }
       const now = new Date();
       const payload = { trigger: { slug: spec.slug, type: spec.type, kind: 'runtime' }, fired_at: now.toISOString() };
-      const result = await fireGitTrigger({ spec, project: loaded.row, payload, renderedPrompt: spec.promptTemplate, source: 'manual', deliberate: true, callerSessionId: callerKortixSessionId(c) });
-      await recordTriggerRun({ projectId, slug: spec.slug, source: 'manual', spec, payload, ...triggerRunFromFire(result), now });
-      if (result.status !== 'queued' && result.status !== 'fired') {
-        return c.json({ error: result.error ?? result.reason ?? 'The trigger could not run' }, 409);
+      const caller = callerKortixSessionId(c);
+      const fired = await fireTriggerNow({
+        projectId, spec, payload, source: 'manual', now,
+        actor: caller ? { type: 'session', id: caller } : { type: 'person', id: loaded.userId },
+        fire: { callerSessionId: caller },
+      });
+      const result = fired.result?.result;
+      if (!result || (result.status !== 'queued' && result.status !== 'fired')) {
+        return c.json({ error: result?.error ?? result?.reason ?? fired.result?.reason ?? 'The trigger could not run' }, 409);
       }
-      await markGitTriggerFired(projectId, spec.slug, now, 'fired', { endsAlert: result.status === 'fired' });
       const updated = await loadRuntimeTrigger(projectId, spec.slug);
-      return c.json({ ...serializeRuntimeTrigger(updated ?? row), started_session_id: result.sessionId ?? null }, 202);
+      return c.json({ ...serializeRuntimeTrigger(updated ?? row), started_session_id: result.sessionId ?? null, event_id: fired.eventId }, 202);
     },
   );
 }

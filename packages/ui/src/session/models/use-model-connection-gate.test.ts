@@ -33,7 +33,7 @@ describe('model management entry-point routing', () => {
   test('routes each model-selector management action through the modal gate', () => {
     // Two management actions, plus selecting a model whose provider is not
     // connected (KRTX-3011): it opens the connection instead of choosing it.
-    expect(selectorSource.match(/handleOpenProviderModal\('providers'\)/g)).toHaveLength(4);
+    expect(selectorSource.match(/handleOpenProviderModal\('providers'\)/g)).toHaveLength(3);
     expect(selectorSource.match(/handleOpenProviderModal\('models'\)/g)).toHaveLength(1);
     expect(selectorSource).toContain("aria-label={tModel('addProvider')}");
     expect(selectorSource).toContain("aria-label={tModel('manageModels')}");

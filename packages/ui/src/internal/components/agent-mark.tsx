@@ -108,6 +108,7 @@ export function AgentMark({
   tile = TILE[size],
   label,
   className,
+  hint = true,
 }: {
   slug: string;
   size?: AgentMarkSize;
@@ -116,6 +117,8 @@ export function AgentMark({
   /** The hover hint. Defaults to the agent's display name. */
   label?: string;
   className?: string;
+  /** False: the control around the mark names the agent itself (the agent rail), so the mark has no hint of its own. */
+  hint?: boolean;
 }) {
   const isDot = isMyKortixAgentName(slug);
   const iconSize = Math.max(12, Math.round(tile * 0.65));
@@ -156,6 +159,7 @@ export function AgentMark({
       )}
     </span>
   );
+  if (!hint) return mark;
   return (
     <Hint side="top" sideOffset={6} alignOffset={0} label={label ?? agentDisplayName(slug)}>
       {mark}

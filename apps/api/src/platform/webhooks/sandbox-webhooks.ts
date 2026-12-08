@@ -4,9 +4,6 @@
  * webhooks make billing close the instant a provider reports a box stopped,
  * instead of up to a sweep-interval later.
  *
- *  - Daytona: org-level webhook, events `sandbox.created` / `sandbox.state.updated`
- *    (payload carries `id`, `newState`). Deliveries are signed Svix-style
- *    (`webhook-id` / `webhook-timestamp` / `webhook-signature`, secret `whsec_…`).
  *  - Platinum: events `sandbox.created` / `sandbox.state_updated` / `sandbox.deleted`,
  *    each HMAC-SHA-256 signed with the per-webhook secret shown once at
  *    registration (`POST /v1/webhooks`). Its replay guard keys on a hash of the
@@ -15,8 +12,7 @@
  *
  * Signature header/format specifics for each provider are confirmed against a
  * live delivery at deploy time — see verify* below. Until the matching secret is
- * configured Platinum ingress is not registered (Daytona stays inert with 503),
- * and the reaper alone keeps billing
+ * configured Platinum ingress is not registered, and the reaper alone keeps billing
  * correct, so enabling webhooks is purely an upgrade in latency, never a
  * correctness dependency.
  */
@@ -29,7 +25,6 @@ import {
   reconcileSandboxRemovedByExternalId,
 } from '../../projects/sandbox-reaper';
 import { bindIntegrationPrincipal } from '../../shared/audit-scope';
-import { readStandardWebhookHeaders, verifyStandardWebhook } from '../../lib/webhooks/standard-webhooks';
 
 export type SandboxLifecycleOutcome = 'stopped' | 'removed' | 'noop';
 
@@ -41,9 +36,9 @@ export type SandboxLifecycleOutcome = 'stopped' | 'removed' | 'noop';
 export function classifyLifecycle(state: string | undefined | null, eventType: string): SandboxLifecycleOutcome {
   const s = (state ?? '').toLowerCase();
   const e = (eventType ?? '').toLowerCase();
-  if (e.includes('delet') || e.includes('destroy') || e.includes('kill')) return 'removed';
-  if (['destroyed', 'deleted', 'removed', 'lost', 'failed-start', 'killed'].includes(s)) return 'removed';
-  if (['stopped', 'stopping', 'archived', 'archiving', 'paused', 'pausing'].includes(s) || e.includes('pause')) return 'stopped';
+  if (e.includes('delet') || e.includes('destroy')) return 'removed';
+  if (['destroyed', 'deleted', 'removed', 'lost', 'failed-start'].includes(s)) return 'removed';
+  if (['stopped', 'stopping', 'archived', 'archiving'].includes(s)) return 'stopped';
   return 'noop';
 }
 
@@ -68,41 +63,6 @@ export function verifyHmacSha256(rawBody: string, secret: string, headerValue: s
     .map((p) => p.replace(/^(sha256=|v1=)/i, '').trim())
     .filter(Boolean);
   return candidates.some((c) => safeEqual(c.toLowerCase(), expected.toLowerCase()));
-}
-
-/**
- * HMAC-SHA-256 for E2B sandbox lifecycle webhooks.
- * E2B sends an `e2b-signature` header containing a base64-encoded digest
- * with padding stripped. Also accepts plain SHA-256(secret + body), hex, and versioned candidates.
- */
-export function verifyE2bSignature(rawBody: string, secret: string, headerValue: string | undefined): boolean {
-  if (!headerValue) return false;
-  const candidates = headerValue
-    .split(/[\s,]+/)
-    .map((p) => p.replace(/^(t=\d+|v\d+=|sha256=)/i, '').replace(/=+$/, '').trim())
-    .filter(Boolean);
-
-  // 1. Standard E2B format: HMAC-SHA256 Base64 without trailing '='
-  const hmacBase64 = createHmac('sha256', secret).update(rawBody, 'utf8').digest('base64').replace(/=+$/, '');
-  if (candidates.some((c) => safeEqual(c, hmacBase64))) return true;
-
-  // 2. Base64 with padding (HMAC-SHA256)
-  const hmacBase64Padded = createHmac('sha256', secret).update(rawBody, 'utf8').digest('base64');
-  if (candidates.some((c) => safeEqual(c, hmacBase64Padded))) return true;
-
-  // 3. Plain SHA-256 hash over (secret + rawBody) Base64 without padding
-  const sha256SecretBodyBase64 = createHash('sha256').update(secret + rawBody, 'utf8').digest('base64').replace(/=+$/, '');
-  if (candidates.some((c) => safeEqual(c, sha256SecretBodyBase64))) return true;
-
-  // 4. Plain SHA-256 hash over (secret + rawBody) Hex
-  const sha256SecretBodyHex = createHash('sha256').update(secret + rawBody, 'utf8').digest('hex');
-  if (candidates.some((c) => safeEqual(c.toLowerCase(), sha256SecretBodyHex.toLowerCase()))) return true;
-
-  // 5. Hex HMAC-SHA256 fallback
-  const hmacHex = createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');
-  if (candidates.some((c) => safeEqual(c.toLowerCase(), hmacHex.toLowerCase()))) return true;
-
-  return false;
 }
 
 /** Apply the terminal outcome to billing + DB (idempotent, shared with the reaper). */
@@ -161,27 +121,6 @@ interface SandboxWebhookProvider {
   /** The replay-guard key, or null to acknowledge WITHOUT claiming a key. */
   dedupId: (ctx: SandboxWebhookDelivery) => string | null;
 }
-
-const DAYTONA_WEBHOOK: SandboxWebhookProvider = {
-  name: 'daytona',
-  secret: () => config.DAYTONA_WEBHOOK_SECRET,
-  verify: (rawBody, secret, getHeader) => {
-    // Daytona signs with Svix (Standard Webhooks). The helper also rejects a
-    // timestamp more than 5 minutes off, so a captured delivery cannot be replayed.
-    const headers = readStandardWebhookHeaders(getHeader);
-    return verifyStandardWebhook({ rawBody, secret, headers });
-  },
-  readFields: (event) => ({
-    externalId: event?.id ?? event?.data?.id ?? event?.sandboxId,
-    eventType: event?.event ?? event?.type ?? '',
-    newState: event?.newState ?? event?.state ?? event?.data?.state,
-  }),
-  // A payload that names no sandbox id is acknowledged before any key is claimed.
-  dedupId: ({ fields, event, getHeader }) =>
-    fields.externalId
-      ? `daytona:${getHeader('webhook-id') ?? `${fields.externalId}:${fields.newState}:${event?.updatedAt ?? ''}`}`
-      : null,
-};
 
 const PLATINUM_WEBHOOK: SandboxWebhookProvider = {
   name: 'platinum',
@@ -256,41 +195,6 @@ async function handleSandboxWebhook(
   const res = await applySandboxLifecycle(fields.externalId, outcome);
   return { status: 200, body: { ok: true, externalId: fields.externalId, ...res } };
 }
-
-const E2B_WEBHOOK: SandboxWebhookProvider = {
-  name: 'e2b',
-  secret: () => config.E2B_WEBHOOK_SECRET,
-  verify: (rawBody, secret, getHeader) => {
-    const sig =
-      getHeader('e2b-signature') ??
-      getHeader('x-e2b-signature') ??
-      getHeader('webhook-signature');
-    return verifyE2bSignature(rawBody, secret, sig);
-  },
-  readFields: (event) => ({
-    externalId:
-      event?.sandbox_id ??
-      event?.sandboxId ??
-      event?.data?.sandbox_id ??
-      event?.data?.sandboxId ??
-      event?.id,
-    eventType: event?.type ?? event?.event ?? '',
-    newState: event?.event_label ?? event?.state ?? event?.data?.state,
-  }),
-  dedupId: ({ fields, event, getHeader, rawBody }) => {
-    const deliveryId = getHeader('e2b-delivery-id') ?? event?.id;
-    if (deliveryId) return `e2b:${deliveryId}`;
-    return `e2b:${createHash('sha256').update(rawBody, 'utf8').digest('hex')}`;
-  },
-};
-
-/** Daytona webhook handler. `headers` is a case-insensitive getter. */
-export const handleDaytonaWebhook = (rawBody: string, getHeader: GetHeader): Promise<WebhookResult> =>
-  handleSandboxWebhook(DAYTONA_WEBHOOK, rawBody, getHeader);
-
-/** E2B webhook handler. */
-export const handleE2bWebhook = (rawBody: string, getHeader: GetHeader): Promise<WebhookResult> =>
-  handleSandboxWebhook(E2B_WEBHOOK, rawBody, getHeader);
 
 /** Platinum webhook handler. */
 export const handlePlatinumWebhook = (rawBody: string, getHeader: GetHeader): Promise<WebhookResult> =>
