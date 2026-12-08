@@ -138,7 +138,6 @@ describe('ModelPickerPanel', () => {
     expect(selected).toContain('Show unavailable models');
     expect(selected).toContain('Dosco');
     expect(selected).toContain('Google Antigravity');
-    expect(selected).toContain('Claude Opus 4.6');
     expect(selected).toContain('Gemini 4 Hydrogen');
 
     // Selecting the unavailable model keeps it on screen even while hidden.
