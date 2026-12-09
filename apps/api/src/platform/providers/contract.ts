@@ -42,7 +42,7 @@ export interface CreateSandboxOpts {
   serverType?: string;
   location?: string;
   /**
-   * True â‡’ the box runs in `location` or not at all. False/absent â‡’ Platinum
+   * True ⇒ the box runs in `location` or not at all. False/absent ⇒ Platinum
    * boots it in its home region when `location` cannot hold the image and no
    * copy is running (platinum.ts). Set for a box that mounts the project's Files.
    */
@@ -75,7 +75,7 @@ export interface CreateSandboxOpts {
    *
    * `monitor` is the per-project monitor box: the SAME image and the SAME agent port as a session, running the
    * daemon in monitor mode instead of the session runtime. It differs from a session only
-   * in lifecycle (`autoStopInterval: 0` â†’ persistent) and in having no
+   * in lifecycle (`autoStopInterval: 0` → persistent) and in having no
    * `session_sandboxes` row.
    */
   workloadType?: SandboxWorkloadType;
@@ -163,7 +163,7 @@ export function assertWorkloadCredential(
 ): void {
   const workloadType = sandboxWorkloadType(opts);
   // A monitor box runs the SAME daemon a session runs, so it carries the SAME
-  // sandbox credential â€” the ingest route is a sandbox-token route. Only the
+  // sandbox credential — the ingest route is a sandbox-token route. Only the
   // App runtime speaks the appd control protocol and needs the appd token.
   const required = workloadType === 'app' ? 'KORTIX_APPD_TOKEN' : 'KORTIX_TOKEN';
   if (!envVars[required]) {
@@ -316,7 +316,7 @@ export interface SandboxProvider {
    * FIX-A: boot a sandbox from an EXACT provider template id (not a name). The
    * boot path uses this to honor a project's activated
    * `active_sandbox_external_template_id` pin, so the running sandbox is the
-   * precise warm image activation chose â€” the name path can drift behind a
+   * precise warm image activation chose — the name path can drift behind a
    * truncated template list or an idempotent-adopt that reused a name. OPTIONAL:
    * only providers with a durable external template id implement it (Platinum).
    * On a DEFINITIVE
@@ -368,7 +368,7 @@ export interface SandboxProvider {
   recoverInPlace?(externalId: string): Promise<InPlaceRecoveryStatus>;
   /**
    * Run one command as root inside the sandbox through the PROVIDER's own
-   * channel (Platinum `/exec`) â€” independent of
+   * channel (Platinum `/exec`) — independent of
    * the in-box kortix-agent daemon, which is exactly what a legacy-runtime
    * bootstrap needs: the daemon being replaced cannot be the thing that
    * replaces it. Optional: a provider without an exec channel cannot be
@@ -385,7 +385,7 @@ export interface SandboxProvider {
   resolveEndpoint(externalId: string): Promise<ResolvedEndpoint>;
   routeIngress(request: SandboxIngressRequest): SandboxIngressRoute;
   /**
-   * Resolve a reachable upstream URL for an arbitrary port â€” the data path the
+   * Resolve a reachable upstream URL for an arbitrary port — the data path the
    * `/v1/p/<externalId>/<port>` reverse proxy forwards to. Unlike resolveEndpoint
    * (fixed at the agent port), this takes any port so user preview apps work too.
    * EVERY provider must implement it: the proxy once hardcoded one provider,
@@ -410,15 +410,15 @@ export interface SandboxProvider {
 }
 
 /**
- * PROVIDER-SAFETY POLICY. Nothing to do with billing â€” see the sibling constant
+ * PROVIDER-SAFETY POLICY. Nothing to do with billing — see the sibling constant
  * `billingLivenessGraceMinutes()` in billing/services/compute-liveness.ts, which
  * this function used to double as and must never be re-welded to. One number was
  * answering two unrelated questions:
  *
  *   billing grace     "how long after the last CONTROL-PLANE observation may we
- *                      still charge?" â€” a money guarantee, must stay TIGHT.
+ *                      still charge?" — a money guarantee, must stay TIGHT.
  *   provider backstop "how long may the PROVIDER let an unreachable box run
- *                      before killing it itself?" â€” a safety net, must stay
+ *                      before killing it itself?" — a safety net, must stay
  *                      LOOSE or it kills working boxes.
  *
  * Tightening one used to loosen the other, so neither could be tuned.
@@ -427,9 +427,9 @@ export interface SandboxProvider {
  * (projects/sandbox-deadline.ts) is primary: the reaper stops any active box
  * past its deadline, extended only by control-plane observations and the
  * durable active-turn record created by an accepted prompt. The
- * provider's native timer only sees INBOUND traffic â€” blind to local tool runs,
+ * provider's native timer only sees INBOUND traffic — blind to local tool runs,
  * and no longer reset by an in-box keep-alive now that the execution lease is
- * deleted â€” so at the reaper's TTL it WOULD kill working boxes (the 2026-06-24
+ * deleted — so at the reaper's TTL it WOULD kill working boxes (the 2026-06-24
  * "stopped too quickly mid-session" class). Its sole job is to stop boxes when
  * this API is dead or the box has no DB row.
  *
@@ -447,7 +447,7 @@ export interface SandboxProvider {
  * mis-set env var cannot resurrect the mid-work-kill class. Callers needing a
  * deliberately short timer pass an explicit override instead. The floor is also what makes
  * the required ordering `billingLivenessGraceMinutes() <= this` structural
- * rather than coincidental â€” the billing grace floors at the same 60 and only
+ * rather than coincidental — the billing grace floors at the same 60 and only
  * leaves that floor above a 30-minute idle window, which no environment sets.
  * Asserted in ./autostop-backstop.test.ts; lowering this default below the
  * billing grace fails CI there.

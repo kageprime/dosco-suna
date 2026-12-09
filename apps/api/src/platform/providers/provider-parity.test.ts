@@ -1,6 +1,6 @@
 /**
  * Cross-cutting parity guard: every ProviderName must be wired into every
- * shared subsystem â€” the runtime registry, its compute rate card, the App
+ * shared subsystem — the runtime registry, its compute rate card, the App
  * runtime contract, the snapshot-build adapter registry, and network-boundary
  * delivery. Written so that adding another provider without wiring it into one
  * of those places fails a test here instead of silently under-covering it in
@@ -11,8 +11,8 @@
  * whether a provider exposed a credential edge, and nothing enforced that the
  * branch stayed capability-based: a provider-name early return in the mode
  * resolver left the entire repo suite green while the feature disappeared for
- * that provider. There is no branch left to corrupt â€” one
- * mechanism serves every provider â€” so what is pinned now is the
+ * that provider. There is no branch left to corrupt — one
+ * mechanism serves every provider — so what is pinned now is the
  * absence: no provider may grow a credential edge of its own again.
  */
 import { describe, expect, test } from 'bun:test';
@@ -88,7 +88,7 @@ describe('sandbox provider parity across shared subsystems', () => {
     test(`${name}: delivers an egress-enforced secret through the one shared mechanism`, () => {
       // Platinum credentials are configured by the env block at the top of this
       // file, so a lingering Platinum-only branch would still be reachable here
-      // â€” which is what makes the absence assertion below meaningful.
+      // — which is what makes the absence assertion below meaningful.
       expect(config.isPlatinumEnabled()).toBe(true);
 
       const provider = getProvider(name);

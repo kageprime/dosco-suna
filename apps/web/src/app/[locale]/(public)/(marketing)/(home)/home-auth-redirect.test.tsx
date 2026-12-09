@@ -4,12 +4,12 @@
  * when it may resolve the identity; for a session cookie that is expired or
  * inside the refresh margin it must not create an auth client (KRTX-2111), so
  * the request falls through to the statically prerendered landing. The browser
- * then refreshes the session â€” and until this gate existed, nothing navigated:
+ * then refreshes the session — and until this gate existed, nothing navigated:
  * the visitor stayed on the marketing home with a signed-in navbar (the
  * founder-reported screenshot state).
  *
- * This drives the REAL home page â€” the route that serves `/` and every locale
- * root â€” with the auth provider and router mocked, and pins the contract on
+ * This drives the REAL home page — the route that serves `/` and every locale
+ * root — with the auth provider and router mocked, and pins the contract on
  * both sides: a signed-in resolution leaves the landing (pending frame, then
  * `router.replace` into the app destination), a signed-out visitor gets the
  * landing unchanged.
@@ -195,7 +195,7 @@ describe('the home route and a signed-in visitor', () => {
 });
 
 describe('the home route and a signed-out visitor', () => {
-  test('renders the marketing landing unchanged â€” no hold, no redirect', async () => {
+  test('renders the marketing landing unchanged — no hold, no redirect', async () => {
     await mountHome();
 
     expect(landingMarker()).not.toBeNull();

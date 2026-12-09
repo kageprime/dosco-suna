@@ -161,7 +161,7 @@ export async function stageAppBuildContext(
 }
 
 /**
- * Materialize the managed `kortix-*` skills into a build-context directory â€”
+ * Materialize the managed `kortix-*` skills into a build-context directory —
  * the same extraction `packages/starter/scripts/write-managed-skills.ts` runs
  * for the standard sandbox image. The daemon overlays `/opt/kortix/managed-skills`
  * into the harness skills dir at boot (`ensureInjectedManagedSkills`), so this
@@ -169,7 +169,7 @@ export async function stageAppBuildContext(
  */
 async function stageManagedSkills(outDir: string): Promise<void> {
   // Same file set the API serves at GET /v1/runtime-assets/managed-skills, from
-  // one definition â€” a sandbox that reconciles at runtime must land on the exact
+  // one definition — a sandbox that reconciles at runtime must land on the exact
   // bytes this bake would have produced, not a near-miss.
   for (const file of managedSkillOverlayFiles()) {
     const dest = join(outDir, file.path);
@@ -205,17 +205,17 @@ async function assertDefaultArtifactsReady(): Promise<void> {
   await assertExists(machineDocSrcPath(), 'KORTIX_SNAPSHOT_MACHINE_DOC_PATH');
   // Fingerprint/artifact skew guard: the snapshot identity hashes the agent
   // SOURCE (templates.ts AGENT_SRC_DIR), but the image bakes this prebuilt
-  // dist binary â€” an edited src/ with a stale dist/ ships old code under a
+  // dist binary — an edited src/ with a stale dist/ ships old code under a
   // NEW content hash, which is worse than failing (caught live 2026-06-10: a
   // daemon fix "rebuilt" into a fresh template whose forks still ran the old
   // binary). Refuse to stage a context whose binary predates the source.
-  // Env-overridden binary paths skip this â€” the caller is pinning on purpose.
+  // Env-overridden binary paths skip this — the caller is pinning on purpose.
   if (!process.env.KORTIX_SNAPSHOT_AGENT_BIN_PATH) {
     const srcDir = resolve(REPO_ROOT, 'apps/kortix-sandbox-agent-server/src');
     if (await agentBinaryStale(AGENT_BIN_PATH, srcDir)) {
       throw new Error(
         `kortix-agent dist binary (${AGENT_BIN_PATH}) is older than its source ` +
-        `(${srcDir}) â€” run \`bun run build\` in apps/kortix-sandbox-agent-server ` +
+        `(${srcDir}) — run \`bun run build\` in apps/kortix-sandbox-agent-server ` +
         `or the image will bake stale code under a fresh content hash`,
       );
     }
@@ -241,7 +241,7 @@ async function stageDefaultArtifacts(contextDir: string): Promise<void> {
   // Canonical scaffold repo baked at /opt/kortix/scaffold.git. Built from the
   // DEFAULT starter with the SAME pinned commit metadata the project seeder
   // uses (git-backends/seed.ts), so its root SHA equals every seeded project's
-  // root â€” the daemon then materializes a project repo as local-clone +
+  // root — the daemon then materializes a project repo as local-clone +
   // delta-fetch instead of a full clone over the (slow) git path. Non-matching
   // repos (imported, other starters) share no ancestor and transparently fall
   // back to a full fetch through the same code.
@@ -325,9 +325,9 @@ export async function stageBuildContext(
 }
 
 
-// â”€â”€ Buildah-portability guard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Buildah-portability guard ──────────────────────────────────────────────
 // Platinum builds with podman/buildah's classic imagebuilder, which supports
-// neither BuildKit's `# syntax=docker/dockerfile:1.7` nor RUN heredocs â€” it
+// neither BuildKit's `# syntax=docker/dockerfile:1.7` nor RUN heredocs — it
 // parses a heredoc body's first line (e.g. `import importlib`) as a Dockerfile
 // instruction and aborts EVERY build ("Unknown instruction: IMPORT"), failing
 // all Platinum sessions. This exact regression (a `<<'PY'` python verify added
@@ -340,7 +340,7 @@ async function guardBuildahPortable(composed: string): Promise<void> {
     .find((l) => !/^\s*#/.test(l) && /<<-?['"]?[A-Za-z_]\w*['"]?\s*\\?\s*$/.test(l));
   if (heredocLine) {
     throw new Error(
-      `composed Dockerfile is not buildah-portable â€” it contains a RUN heredoc Platinum's ` +
+      `composed Dockerfile is not buildah-portable — it contains a RUN heredoc Platinum's ` +
         `builder cannot parse: "${heredocLine.trim().slice(0, 120)}". Use a single-line ` +
         `equivalent (e.g. \`python3 -c '...'\`). Heredocs and BuildKit-only \`# syntax\` ` +
         `directives work under BuildKit but silently break every Platinum template build.`,
@@ -397,7 +397,7 @@ async function newestMtimeMs(dir: string): Promise<number> {
 }
 
 /**
- * SHA-256 of the daemon SOURCE tree â€” every file's relative path + bytes, in a
+ * SHA-256 of the daemon SOURCE tree — every file's relative path + bytes, in a
  * stable (sorted) order. Deterministic and mtime-INDEPENDENT: a `git checkout`
  * that rewrites file mtimes without changing content produces the same hash.
  */
@@ -423,7 +423,7 @@ async function srcContentHash(dir: string): Promise<string> {
  * Is the compiled daemon binary stale relative to its source?
  *
  * mtime is the fast path: a binary newer than every source file is trivially
- * current. The mtime-stale branch is the one that used to false-positive â€” a
+ * current. The mtime-stale branch is the one that used to false-positive — a
  * `git checkout` / branch switch bumps every source file's mtime past the
  * gitignored binary WITHOUT changing content, which in a worktree workflow
  * fired "runtime artifact missing" on a binary that was perfectly current.
@@ -433,8 +433,8 @@ async function srcContentHash(dir: string): Promise<string> {
  * so it re-memoizes); the guard also writes it opportunistically the first time
  * it sees an mtime-current binary. A stored hash that matches the live source
  * proves the binary is current despite the mtime, so the guard does not
- * false-positive. Only a genuine content change with no rebuild â€” a missing or
- * mismatched hash on the stale branch â€” reads as stale.
+ * false-positive. Only a genuine content change with no rebuild — a missing or
+ * mismatched hash on the stale branch — reads as stale.
  */
 async function agentBinaryStale(agentPath: string, srcDir: string): Promise<boolean> {
   const binMtime = (await stat(agentPath)).mtimeMs;
@@ -445,7 +445,7 @@ async function agentBinaryStale(agentPath: string, srcDir: string): Promise<bool
     // steady state pays nothing) so a later checkout can be recognized as a
     // no-op instead of false-positive stale.
     // `wx` creates the file ONLY if it is absent, and does so atomically. The
-    // previous shape â€” stat, then write when the stat said "missing" â€” is a
+    // previous shape — stat, then write when the stat said "missing" — is a
     // check-then-act race (CodeQL js/file-system-race): two concurrent builds
     // both see it absent and both write. Opening exclusively also keeps the
     // steady-state cost at zero, because the hash is computed only on the
@@ -465,7 +465,7 @@ async function agentBinaryStale(agentPath: string, srcDir: string): Promise<bool
   const stored = await readFile(hashPath, 'utf8')
     .then((s) => s.trim())
     .catch(() => null);
-  if (!stored) return true; // no attestation on the stale branch â†’ trust mtime
+  if (!stored) return true; // no attestation on the stale branch → trust mtime
   return stored !== (await srcContentHash(srcDir));
 }
 
@@ -508,7 +508,7 @@ async function gzipFile(sourcePath: string, targetPath: string): Promise<void> {
 }
 
 /**
- * Gzip ONLY the kortix-agent binary to a temp .gz â€” for the Platinum agent-swap
+ * Gzip ONLY the kortix-agent binary to a temp .gz — for the Platinum agent-swap
  * fast path, which ships just the agent (not a whole build context) and has the
  * host debugfs-swap it into the predecessor's rootfs. Caller cleans up.
  */
@@ -519,7 +519,7 @@ export async function stageAgentBinaryGz(): Promise<{ gzPath: string; cleanup: (
   // The host re-validates (ELF/size + post-swap size match), but failing here keeps
   // a dead agent from ever being uploaded + swapped into a template.
   if ((await stat(AGENT_BIN_PATH)).size === 0) {
-    throw new Error(`agent binary ${AGENT_BIN_PATH} is empty â€” refusing to stage for agent-swap`);
+    throw new Error(`agent binary ${AGENT_BIN_PATH} is empty — refusing to stage for agent-swap`);
   }
   const dir = await mkdtemp(join(tmpdir(), 'kortix-agent-swap-'));
   const gzPath = join(dir, 'kortix-agent.gz');

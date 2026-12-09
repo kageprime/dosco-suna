@@ -52,13 +52,13 @@ export interface BudgetCrossing {
 }
 
 export interface BudgetCheckResult {
-  /** A 'block' budget is exhausted Ã¢â‚¬â€ the caller must deny the request. */
+  /** A 'block' budget is exhausted — the caller must deny the request. */
   exceeded: boolean;
   /** Human-readable reason when `exceeded` is true. */
   message?: string;
   /**
    * One or more 'warn' budgets are exhausted. Unlike `exceeded`, this never
-   * blocks the request Ã¢â‚¬â€ it's a signal for the caller to log/notify so a
+   * blocks the request — it's a signal for the caller to log/notify so a
    * 'warn' budget isn't a silent no-op (it used to never even be queried).
    */
   warnings?: string[];
@@ -211,7 +211,6 @@ async function agentSpends(projectId: string, windows: SpendWindow[]): Promise<n
 async function actorSpends(projectId: string, windows: SpendWindow[]): Promise<number[]> {
   const from = new Date(Math.min(...windows.map((w) => w.periodStart.getTime())));
 
-
   // The pending-day check rides in the same statement as the sum, so the
   // admission gate pays one round trip once every day has settled.
   const d = gatewaySpendDaily;
@@ -233,7 +232,7 @@ async function actorSpends(projectId: string, windows: SpendWindow[]): Promise<n
   let agg = daily as Record<string, unknown> | undefined;
   if (daily?.pending) {
     [agg] = await db
-      // TOTAL spend, not the Dosco-billed slice. A gateway budget caps what a
+      // TOTAL spend, not the Kortix-billed slice. A gateway budget caps what a
       // project spends on inference; measuring it with `final_cost` alone made
       // every budget on a BYOK project permanently inert, because BYOK routes
       // resolve to `billingMode: 'none'` with `markup: 0` and bill 0 no matter
@@ -301,8 +300,8 @@ export async function monthToDateGatewaySpend(
       userId: sql<string>`${gatewayRequestLogs.actorUserId}`,
       requests: sql<number>`count(*)::int`,
       // Budgets cap what a project SPENDS, so per-member spend here is the
-      // same total-spend figure the budget gate enforces on Ã¢â‚¬â€ not the
-      // Dosco-billed slice, which is 0 on every BYOK request.
+      // same total-spend figure the budget gate enforces on — not the
+      // Kortix-billed slice, which is 0 on every BYOK request.
       cost: totalSpendSql,
       tokens: sql<number>`coalesce(sum(${gatewayRequestLogs.inputTokens} + ${gatewayRequestLogs.outputTokens}), 0)::float8`,
     })
@@ -360,7 +359,7 @@ export async function settleGatewaySpendDay(): Promise<boolean> {
   });
 }
 
-// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ In-flight admission reservation for 'block' budgets Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// ─── In-flight admission reservation for 'block' budgets ───────────────────
 //
 // checkBudget's `spent` comes from gatewayRequestLogs, which is only written
 // once a request fully SETTLES (post-stream, for a streaming completion that
@@ -374,7 +373,7 @@ export async function settleGatewaySpendDay(): Promise<boolean> {
 // settles (`releaseBudgetReservation`, from the usage settlement), with a TTL
 // as the backstop for a request that never settles on this process (crash, or
 // a settlement handled by another replica). The overshoot is bounded by
-// (concurrent admissions Ãƒâ€” RESERVATION_USD). Resets on process restart; in a
+// (concurrent admissions × RESERVATION_USD). Resets on process restart; in a
 // multi-pod deployment the bound is per-pod.
 //
 // An entry records who sent the request, never which budget it charged. Each
@@ -461,7 +460,7 @@ export function __inFlightSizeForTests(): { projects: number; entries: number } 
 
 /** The budget refusal or warning a caller reads, in credits (1 credit = $0.01). */
 function budgetExhaustedMessage(who: string, limitUsd: number, spentUsd: number, period: Period): string {
-  return `${who} gateway budget (${formatUsdAsCredits(limitUsd)} credits/${period}) is exhausted Ã¢â‚¬â€ ${formatUsdAsCredits(spentUsd)} credits used this ${period}.`;
+  return `${who} gateway budget (${formatUsdAsCredits(limitUsd)} credits/${period}) is exhausted — ${formatUsdAsCredits(spentUsd)} credits used this ${period}.`;
 }
 
 /** Whose budget a refusal or a warning names. */
@@ -557,7 +556,7 @@ function entryCounts(
 /**
  * Evaluate the project's gateway budgets of one action. 'block' runs at
  * admission: every applicable budget binds, checked narrowest first (agent,
- * member, group, project Ã¢â‚¬â€ `SCOPE_RANK`), and the first exhausted one denies
+ * member, group, project — `SCOPE_RANK`), and the first exhausted one denies
  * the request, so the refusal names the narrowest cap. An admitted request in
  * a project with any block budget holds one in-flight entry, capped or not
  * (see the reservation comment above). 'warn' never denies, so it runs at
