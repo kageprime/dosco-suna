@@ -1404,18 +1404,44 @@ function validateEnv(): z.infer<typeof envSchema> {
     (raw as any).KORTIX_BILLING_INTERNAL_ENABLED === 'true' ||
     (raw as any).KORTIX_BILLING_INTERNAL_ENABLED === true;
   if (billingWillBeEnabled) {
-    if (!raw.STRIPE_SECRET_KEY)
+    // Stripe and Paystack are alternatives. Every checkout route takes
+    // `provider: 'stripe' | 'paystack'`, defaulting to Paystack. Billing boots
+    // when EITHER provider is complete, and a Paystack-only deployment never dies
+    // on missing Stripe keys (commit: fix(billing): allow Paystack-only boot).
+    const stripeReady = Boolean(raw.STRIPE_SECRET_KEY && raw.STRIPE_WEBHOOK_SECRET);
+    const paystackReady = Boolean(raw.PAYSTACK_SECRET_KEY);
+    if (!stripeReady && !paystackReady) {
       issues.push({
-        var: 'STRIPE_SECRET_KEY',
-        message: 'Required when KORTIX_BILLING_INTERNAL_ENABLED=true',
+        var: 'PAYSTACK_SECRET_KEY',
+        message:
+          'Billing is enabled but no payment provider is configured ΓÇö set PAYSTACK_SECRET_KEY, or STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET',
         level: 'error',
       });
-    if (!raw.STRIPE_WEBHOOK_SECRET)
-      issues.push({
-        var: 'STRIPE_WEBHOOK_SECRET',
-        message: 'Required when KORTIX_BILLING_INTERNAL_ENABLED=true',
-        level: 'error',
-      });
+    } else {
+      if (!stripeReady) {
+        if (!raw.STRIPE_SECRET_KEY) {
+          issues.push({
+            var: 'STRIPE_SECRET_KEY',
+            message: 'Not set ΓÇö Stripe checkout/portal paths return 400; Paystack paths are unaffected',
+            level: 'warn',
+          });
+        }
+        if (!raw.STRIPE_WEBHOOK_SECRET) {
+          issues.push({
+            var: 'STRIPE_WEBHOOK_SECRET',
+            message: 'Not set ΓÇö Stripe webhooks are rejected; Paystack webhooks are unaffected',
+            level: 'warn',
+          });
+        }
+      }
+      if (!paystackReady) {
+        issues.push({
+          var: 'PAYSTACK_SECRET_KEY',
+          message: 'Not set ΓÇö Paystack checkout/webhook paths return 400; Stripe paths are unaffected',
+          level: 'warn',
+        });
+      }
+    }
   }
 
   // ── Config archives → the ONE object store ──────────────────────────────
