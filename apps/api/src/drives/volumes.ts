@@ -568,6 +568,9 @@ export async function openDriveVolume(
     create?: { type?: VolumeType };
   } = {},
 ): Promise<VolumeInfo> {
+  if (!isPlatinumConfigured()) {
+    return supabaseDriveStorage.openVolume(volume, signal);
+  }
   if (opts.preferShared) {
     const created = await createSharedDriveVolume(volume, signal);
     if (created) return created;
@@ -771,6 +774,9 @@ export async function listVolumeFiles(
   signal?: AbortSignal,
   at?: string,
 ): Promise<VolumeEntry[]> {
+  if (!isPlatinumConfigured()) {
+    return supabaseDriveStorage.listVolumeFiles(volume, path, recursive, signal, at);
+  }
   if (!recursive && !at && !signal) return volumeListMemo(volume, path);
   const q = new URLSearchParams({ path, recursive: String(recursive), limit: '10000', ...(at ? { at } : {}) });
   const r = await callJson<{ entries: VolumeEntry[] }>(volume, `${v(volume)}/files?${q}`, signal ? { signal } : {});
@@ -796,6 +802,10 @@ export async function writeVolumeFile(
   body: Uint8Array<ArrayBuffer>,
   opts: { overwrite: boolean; ifMatch?: string; mode?: number },
 ): Promise<{ path: string; size: number; version?: string; commit?: VolumeWriteCommit }> {
+  if (!isPlatinumConfigured()) {
+    bustVolumeListCache(volume.name);
+    return supabaseDriveStorage.writeVolumeFile(volume, path, body, opts);
+  }
   const q = new URLSearchParams({ path, overwrite: String(opts.overwrite) });
   // A shared volume takes the file's permission bits with the write, in octal.
   if (opts.mode !== undefined) q.set('mode', (opts.mode & 0o7777).toString(8));
@@ -817,6 +827,9 @@ export async function listVolumeFilesPage(
   path: string,
   opts: { recursive: boolean; cursor?: string; signal?: AbortSignal; at?: string; limit?: number },
 ): Promise<{ entries: VolumeEntry[]; next_cursor: string | null }> {
+  if (!isPlatinumConfigured()) {
+    return supabaseDriveStorage.listVolumeFilesPage(volume, path, opts);
+  }
   const q = new URLSearchParams({ path, recursive: String(opts.recursive), limit: String(opts.limit ?? 5000) });
   if (opts.cursor) q.set('cursor', opts.cursor);
   if (opts.at) q.set('at', opts.at);
@@ -1118,6 +1131,10 @@ export async function writeVolumeFiles(
   files: Array<{ path: string; bytes: Uint8Array<ArrayBuffer>; mode?: number }>,
   opts: { overwrite: boolean },
 ): Promise<VolumeWriteCommit | undefined> {
+  if (!isPlatinumConfigured()) {
+    bustVolumeListCache(volume.name);
+    return supabaseDriveStorage.writeVolumeFiles(volume, files, opts);
+  }
   if (!files.length) return;
   if (knownVolumeType(volume.name) === 'sharedfs') return writeSharedFiles(volume, files, opts);
   const blocks = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -1550,6 +1567,9 @@ export async function attachSandboxVolume(
   mountPath: string,
   input: { volume: DriveVolume; readOnly: boolean; subdir?: string },
 ): Promise<void> {
+  if (!isPlatinumConfigured()) {
+    return supabaseDriveStorage.attachSandboxVolume(externalId, mountPath, input);
+  }
   // A box writes through its mount: the same fence as any write.
   await assertDriveWritable(input.volume);
   try {
