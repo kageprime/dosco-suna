@@ -1,36 +1,36 @@
 /**
  * Unified feature-flag registry.
  *
- * We ship fast and we ship a lot. Any surface â€” experimental, beta, or fully
- * stable â€” can ship dark behind a per-project flag and be turned on from
- * Settings â†’ Feature flags. "Experimental" is a stability badge on a flag,
+ * We ship fast and we ship a lot. Any surface — experimental, beta, or fully
+ * stable — can ship dark behind a per-project flag and be turned on from
+ * Settings → Feature flags. "Experimental" is a stability badge on a flag,
  * not the system's name.
  *
  * Each flag has two gates:
- *   â€¢ available  â€” does the PLATFORM support it at all (operator env)? When a
+ *   • available  — does the PLATFORM support it at all (operator env)? When a
  *                  flag is unavailable, the per-project toggle is hidden and
  *                  the surface stays dark no matter what a project has chosen.
- *   â€¢ enabled    â€” the EFFECTIVE per-project state: the project's explicit
+ *   • enabled    — the EFFECTIVE per-project state: the project's explicit
  *                  choice (projects.metadata.experimental[key]) over the
  *                  operator default. `enabled` always implies `available`.
  *
- * Per-project state is DB-only (projects.metadata) â€” never in kortix.yaml.
+ * Per-project state is DB-only (projects.metadata) — never in kortix.yaml.
  * The `experimental` metadata key is a stable storage detail; do not rename it.
  *
  * To add a flag, the key goes in SIX places. Typecheck forces only one of them
  * (the SDK union), so do not rely on a clean build:
  *
- *   1. `FeatureFlagMapSchema` â€” packages/api-contract/src/index.ts
+ *   1. `FeatureFlagMapSchema` — packages/api-contract/src/index.ts
  *   2. TWO sites in packages/api-contract/src/__tests__/schemas.test.ts: a
  *      project fixture, and a hand-written copy of the key list
- *   3. The `FeatureFlagKey` union AND the `FEATURE_FLAG_KEYS` array â€”
+ *   3. The `FeatureFlagKey` union AND the `FEATURE_FLAG_KEYS` array —
  *      packages/sdk/.../projects-client/projects.ts. Only the union is
  *      typechecked; a missing array entry compiles fine.
  *   4. Another hand-written copy in that package's projects.test.ts
  *   5. An entry below, DECLARING its enforcement mode
  *   6. One map entry: the served-key list is one line per new key in
  *      packages/sdk/src/react/use-feature-flag.ts (`useFeatureFlags`); every
- *      other copy â€” gate reads, `requiresFlag`, the palette map â€” derives from it.
+ *      other copy — gate reads, `requiresFlag`, the palette map — derives from it.
  *
  * Then gate its routes with `requireFeatureFlag` (enforcement: 'routes'), or
  * its runtime behavior on `resolveFeatureFlag` (enforcement: 'behavioral').
@@ -40,35 +40,35 @@
  * Off, nothing of the feature exists in the project except the fact that its
  * flag is off. On, everything shows and loads. Each surface has one mechanism:
  *
- *   â€¢ API â€” `requireFeatureFlag` on its routes (403 `feature_disabled`).
- *   â€¢ Session box â€” the API lists the enabled flags in KORTIX_FEATURE_FLAGS
+ *   • API — `requireFeatureFlag` on its routes (403 `feature_disabled`).
+ *   • Session box — the API lists the enabled flags in KORTIX_FEATURE_FLAGS
  *     (projects/lib/feature-flag-env.ts). Boot-only; a change reaches the next
  *     new box.
- *   â€¢ Managed skill â€” put the feature's agent docs in their own skill under
+ *   • Managed skill — put the feature's agent docs in their own skill under
  *     packages/starter/templates/managed/skills, with `metadata:
  *     kortix-feature-flag: <key>` in its frontmatter. kortixd withholds it from a
  *     box without the flag; the project's skill list hides it. Never describe a
  *     flagged feature inside an unflagged skill (kortix-system, kortix-cli).
- *   â€¢ CLI command â€” `featureFlag: '<key>'` on its apps/cli/src/command-table.ts
- *     entry: listed and run only where the flag is known on â€” the box's list,
+ *   • CLI command — `featureFlag: '<key>'` on its apps/cli/src/command-table.ts
+ *     entry: listed and run only where the flag is known on — the box's list,
  *     or outside a box the linked project's flags from the API. Never suggested
  *     for a typo. `kortix system-skills` follows the same rule for a skill.
- *   â€¢ IAM â€” `iamActions` on the entry: the account permission catalog leaves
+ *   • IAM — `iamActions` on the entry: the account permission catalog leaves
  *     them out until a project of the account has the flag on.
- *   â€¢ Notification kind â€” no kind is feature-flagged today. Before adding
+ *   • Notification kind — no kind is feature-flagged today. Before adding
  *     one, implement its settings and inbox gating together. Settings use
  *     the SDK's `hiddenNotificationKinds`, which currently returns only the
  *     preferences API's `hidden_kinds`; the projects argument is retained
  *     for compatibility, not flag evaluation. A flagged inbox kind must be
  *     hidden for a project with the flag off.
- *   â€¢ Web â€” `useFeatureFlag` hides every entry point (sidebar row, More menu,
+ *   • Web — `useFeatureFlag` hides every entry point (sidebar row, More menu,
  *     palette via `requiresFlag`, permission group via `featureFlag` in
  *     agent-editor-catalog.ts); a page a deep link still reaches renders
  *     `FeatureGateScreen` and loads no data. Public docs describe a feature
  *     once it is on by default; until then its reference lives in its skill.
  *
  * FOUR separate tests guard those six sites, each in its own package, so each
- * one fails only when that package's suite runs â€” they surface one CI round at
+ * one fails only when that package's suite runs — they surface one CI round at
  * a time. `unit-feature-flag-drift.test.ts` compares contract <-> SDK <->
  * registry and catches 1/3/5 only. List every holder before you start:
  *
@@ -84,19 +84,19 @@
  * A flag that has become THE behavior is no longer a choice we present, but it
  * is not yet safe to delete: support still needs one lever to put a single
  * project back on the old behavior while that project migrates.
- * `catalogHidden: true` is exactly that state â€” RESOLVABLE but UNADVERTISED:
+ * `catalogHidden: true` is exactly that state — RESOLVABLE but UNADVERTISED:
  *
- *   â€¢ `resolveFeatureFlag` / `resolveFeatureFlags` â€” UNCHANGED. The platform
+ *   • `resolveFeatureFlag` / `resolveFeatureFlags` — UNCHANGED. The platform
  *     default still applies and an explicit project override still wins.
- *   â€¢ `buildFeatureFlagCatalog` â€” OMITS the entry while it is off, so
- *     Settings â†’ Feature flags never offers it. While it is ON the catalog
+ *   • `buildFeatureFlagCatalog` — OMITS the entry while it is off, so
+ *     Settings → Feature flags never offers it. While it is ON the catalog
  *     lists it with `operator_only: true`, so people and agents
  *     (`kortix projects features`) see it, read-only.
- *   â€¢ Writes â€” `PATCH /projects/:id/features` accepts the key only from a
+ *   • Writes — `PATCH /projects/:id/features` accepts the key only from a
  *     platform operator (403 `feature_operator_only` otherwise). The operator
  *     route is `PUT /v1/admin/api/projects/:id/features`. That is the support
  *     lever, and it is the whole reason this is not `available: () => false`
- *     (which would force the flag OFF for every project â€” the opposite of
+ *     (which would force the flag OFF for every project — the opposite of
  *     what a hidden default means).
  *
  * A hidden flag is a DATED state, not a parking spot: hide it in the release
@@ -120,15 +120,15 @@ export type { FeatureFlagKey, FeatureFlagStability } from '@kortix/api-contract'
 
 /**
  * How the flag is actually enforced server-side. This is a declaration the
- * tests read â€” it makes "the switch does nothing on the server" an explicit,
+ * tests read — it makes "the switch does nothing on the server" an explicit,
  * reviewed decision instead of silent drift.
  *
- *  â€¢ 'routes'     â€” HTTP surface rejects with 403 `feature_disabled` when off
+ *  • 'routes'     — HTTP surface rejects with 403 `feature_disabled` when off
  *                   (via `requireFeatureFlag`).
- *  â€¢ 'behavioral' â€” no dedicated routes; the flag changes what the platform
+ *  • 'behavioral' — no dedicated routes; the flag changes what the platform
  *                   does (connector materialization, env injection, agent
- *                   list). Off â‡’ the behavior does not occur.
- *  â€¢ 'ui-only'    â€” the server deliberately does NOT enforce; the flag only
+ *                   list). Off ⇒ the behavior does not occur.
+ *  • 'ui-only'    — the server deliberately does NOT enforce; the flag only
  *                   hides client surface. Requires `enforcementNote` naming
  *                   the decision. Use sparingly.
  */
@@ -158,7 +158,7 @@ export interface FeatureFlagDef {
   /**
    * Not offered as a toggle: the catalog ({@link buildFeatureFlagCatalog})
    * lists it only while it is on, marked `operator_only`, and only a platform
-   * operator can write it. Resolution is untouched â€” see "Hidden flags" in
+   * operator can write it. Resolution is untouched — see "Hidden flags" in
    * this file's header.
    */
   catalogHidden?: true;
@@ -183,7 +183,7 @@ const GENERIC_SURFACES_NOTE =
   'KORTIX_FEATURE_FLAGS in new boxes, the kortix projects output and the copy into eval trial workspaces.';
 
 /**
- * The registry. Order here is the order shown in Settings â†’ Feature flags.
+ * The registry. Order here is the order shown in Settings → Feature flags.
  *
  * Computers need no flag: a paired machine is an account on the project's
  * `computer` connector. The platform-wide `TUNNEL_ENABLED` env is the only gate.
@@ -213,7 +213,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
   // so projects that saved Settings before then stored `false` and lost My
   // Kortix after it became the default. A stored `experimental.meta_agent`
   // override is inert; the API still sends `true` to older clients.
-  // `apps` graduated (2026-10-14, spec Â§28): Apps is generally available â€”
+  // `apps` graduated (2026-10-14, spec §28): Apps is generally available —
   // every project can create and deploy Apps and there is no flag, no row and
   // no operator lever. A stored `experimental.apps` override is inert.
   // `monitors` (the per-project monitor box) was removed: an App with a
@@ -228,7 +228,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
     key: 'reminders',
     name: 'Loops',
     description:
-      'Let agents and people schedule a Loop on a session â€” "in 24 hours, check whether the vendor replied", once or on repeat. Each fire re-prompts that session. Adds loops to the Triggers list, the session loop chip, and `kortix loop` in the CLI.',
+      'Let agents and people schedule a Loop on a session — "in 24 hours, check whether the vendor replied", once or on repeat. Each fire re-prompts that session. Adds loops to the Triggers list, the session loop chip, and `kortix loop` in the CLI.',
     stability: 'beta',
     available: () => true,
     // On by default (2026-10-19): goals wake on a heartbeat reminder (kortix-goals).
@@ -245,7 +245,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
   // `experimental.secrets_egress` override is inert. The project detail still
   // sends the key as `true` for older SDKs, hosts and CLIs.
   // `pooled_provider_secrets` graduated (2026-11-12, Marko: "remove this as a
-  // feature flag â€¦ 1 common across the board default"): every project has
+  // feature flag … 1 common across the board default"): every project has
   // named provider accounts with sharing, per-session key selection and named
   // ChatGPT/Claude sign-ins. A stored `experimental.pooled_provider_secrets`
   // override is inert. The project detail still sends the key as `true` for
@@ -268,7 +268,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
     wip: true,
     // Two operator gates: Platinum must be the configured provider, and the
     // environment must name the region (KORTIX_PLATINUM_US_REGION), which is
-    // also what says the Platinum org holds a grant for it. Unset â‡’ hidden.
+    // also what says the Platinum org holds a grant for it. Unset ⇒ hidden.
     available: () => Boolean(config.PLATINUM_API_KEY) && platinumUsRegion() !== null,
     // Off unless the operator sets KORTIX_PLATINUM_US_REGION_DEFAULT (dev does).
     platformDefault: () => config.KORTIX_PLATINUM_US_REGION_DEFAULT === true,
@@ -342,7 +342,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'fire and every event wake of a goal while the flag is off: no turn runs, the goal is blocked `flag_off` and ' +
       'its heartbeat is switched off; a person resumes it after the flag is back on. A merged change request wakes ' +
       'no goal (projects/lib/goal-wake.ts). BOX: off, a session box has no kortix-goals skill and its CLI hides ' +
-      '`kortix goals` (KORTIX_FEATURE_FLAGS â†’ kortixd). The project_goals rows and the Goals folders in Files stay.',
+      '`kortix goals` (KORTIX_FEATURE_FLAGS → kortixd). The project_goals rows and the Goals folders in Files stay.',
   },
   // `artifacts` graduated (2026-11-06): every project has Artifacts wherever
   // the platform stores a Drive (an Artifact is a path in it). The routes
@@ -365,8 +365,8 @@ const FLAGS: readonly FeatureFlagDef[] = [
     platformDefault: () => false,
     enforcement: 'routes',
     enforcementNote:
-      'ROUTES: â€¦/channels/email/connect, /domains*, PATCH â€¦/email/installation and an email `POST /connectors` answer 403 `feature_disabled`; ' +
-      'GET â€¦/email/installation answers null and â€¦/email/mode `enabled: false`; the Resend webhook ignores the project\'s inboxes; ' +
+      'ROUTES: …/channels/email/connect, /domains*, PATCH …/email/installation and an email `POST /connectors` answer 403 `feature_disabled`; ' +
+      'GET …/email/installation answers null and …/email/mode `enabled: false`; the Resend webhook ignores the project\'s inboxes; ' +
       'channel materialize and sync drop the email connector; the catalog hides native:email.',
   },
   {
@@ -382,7 +382,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
     platformDefault: () => false,
     enforcement: 'routes',
     enforcementNote:
-      'ROUTES: â€¦/channels/phone/* answer 403 `feature_disabled` except listing and removing a number; the Telnyx webhook ignores the ' +
+      'ROUTES: …/channels/phone/* answer 403 `feature_disabled` except listing and removing a number; the Telnyx webhook ignores the ' +
       'project\'s numbers and rejects their incoming calls; the agent\'s phone actions answer 403; a call\'s audio stream is refused; ' +
       'channel materialize and sync drop the phone connector; the catalog hides native:phone.',
   },
@@ -435,7 +435,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
     platformDefault: () => false,
     enforcement: 'routes',
     enforcementNote:
-      'Off â‡’ every /projects/:id/spaces route and POST /projects/:id/chat/threads answer 403 feature_disabled (projects/routes/project-spaces.ts, projects/routes/chat-threads.ts); ' +
+      'Off ⇒ every /projects/:id/spaces route and POST /projects/:id/chat/threads answer 403 feature_disabled (projects/routes/project-spaces.ts, projects/routes/chat-threads.ts); ' +
       'session create/list ignore space_id. On: the person\'s DM with My Kortix is their chat; each My Kortix thread in it gets the board of the other threads at turn start ' +
       '(projects/lib/chat-threads.ts). Turning it on creates #general and files every session without a space into it (feature-flags/toggle-effects.ts). ' +
       'THREAD FILES (memory/thread-files.ts): every session of a space thread (workers too) mounts the space\'s Files folder read-write ' +
@@ -446,9 +446,9 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'BOX: absent from KORTIX_FEATURE_FLAGS (projects/lib/feature-flag-env.ts), so kortixd withholds the kortix-channel-memory skill; a change reaches the next new box. ' +
       'WEB: a Chat row (/projects/:id/chat) and the spaces list replace New session and the session list; /projects/:id/chat renders FeatureGateScreen while off. ' +
       'PRIVATE CHANNELS (shared/space-access.ts) are enforced whatever this flag says, and created only with KORTIX_PRIVATE_CHANNELS_ENABLED. ' +
-      'Revocation windows after a removal or a conversion: REST â‰¤ 10 s on another replica (access memo; busted at once on the serving one), ' +
-      'proxy â‰¤ 10 s more (verdict cache; cleared on the serving replica), /events SSE, proxied SSE and proxied WebSockets â‰¤ 60 s (re-check; WebSockets of the serving replica at once). ' +
-      'A channel created private reads as public on another replica for â‰¤ 10 s. ' +
+      'Revocation windows after a removal or a conversion: REST ≤ 10 s on another replica (access memo; busted at once on the serving one), ' +
+      'proxy ≤ 10 s more (verdict cache; cleared on the serving replica), /events SSE, proxied SSE and proxied WebSockets ≤ 60 s (re-check; WebSockets of the serving replica at once). ' +
+      'A channel created private reads as public on another replica for ≤ 10 s. ' +
       'Accepted limits: a private thread\'s git branch is readable like any branch, and agent config, skills, MCP tools and network egress are not private.',
   },
   {
@@ -513,7 +513,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
     platformDefault: () => false,
     enforcement: 'routes',
     enforcementNote:
-      'Off â‡’ a project has no team task list. ROUTES: GET/POST /projects/:id/sessions/:lead/tasks and ' +
+      'Off ⇒ a project has no team task list. ROUTES: GET/POST /projects/:id/sessions/:lead/tasks and ' +
       'PATCH/DELETE /projects/:id/sessions/:lead/tasks/:seq answer 403 `feature_disabled` (projects/routes/team-tasks.ts). ' +
       'BOX: absent from KORTIX_FEATURE_FLAGS (projects/lib/feature-flag-env.ts), so kortixd registers no task_* tool; ' +
       'a change reaches the next new box. Cross-session messages (`send_message`, `list_agents`, the peer-message ' +
@@ -524,14 +524,14 @@ const FLAGS: readonly FeatureFlagDef[] = [
     key: 'voice_call',
     name: 'Voice calls',
     description:
-      'Call an agent from an empty message box, where the send button becomes a call button, or from its page (Customize â†’ Agents), and talk it through. In a session, the call goes to that session\'s agent; on the workspace home, it starts a new session. The agent hears you, answers in a voice and sees a screen you share, and the conversation is the session\'s chat.',
+      'Call an agent from an empty message box, where the send button becomes a call button, or from its page (Customize → Agents), and talk it through. In a session, the call goes to that session\'s agent; on the workspace home, it starts a new session. The agent hears you, answers in a voice and sees a screen you share, and the conversation is the session\'s chat.',
     stability: 'experimental',
     wip: true,
     available: () => true,
     platformDefault: () => false,
     enforcement: 'behavioral',
     enforcementNote:
-      'Off â‡’ nothing of the voice loads. BOX: absent from KORTIX_FEATURE_FLAGS (projects/lib/feature-flag-env.ts), so ' +
+      'Off ⇒ nothing of the voice loads. BOX: absent from KORTIX_FEATURE_FLAGS (projects/lib/feature-flag-env.ts), so ' +
       'kortixd registers no voice extension and opens no voice port; a change reaches the next new box. WEB: no call ' +
       'button on the agent page, and an empty composer keeps its Send (packages/ui/src/session/voice/composer-call.ts: ' +
       'project home, the session boot shell and the session chat). The gateway\'s audio routes are inference like ' +
@@ -568,7 +568,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
     platformDefault: () => false,
     enforcement: 'behavioral',
     enforcementNote:
-      'Off â‡’ every thread runs as before. API: on together with `chat`, a top-level My Kortix session created in a space ' +
+      'Off ⇒ every thread runs as before. API: on together with `chat`, a top-level My Kortix session created in a space ' +
       '(no parent, no fork, no session caller) gets the reserved runtime_context key `kortix.front` and the server-managed ' +
       'metadata `kortix_front` (projects/lib/front-thread.ts); a request body cannot set either. Only such a front may start ' +
       'a My Kortix worker, an exception to META_AGENT_RECURSION; a worker of any other project agent is a normal hand-off. ' +
@@ -594,7 +594,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
     platformDefault: () => false,
     enforcement: 'behavioral',
     enforcementNote:
-      'Off â‡’ nothing is recorded and no watcher wakes. API: with `chat` and this flag on and a space\'s Proactive on ' +
+      'Off ⇒ nothing is recorded and no watcher wakes. API: with `chat` and this flag on and a space\'s Proactive on ' +
       '(`project_space_watchers`, PUT /projects/:id/spaces/:spaceId/proactive), each finished turn of a top-level thread, ' +
       'an ask open over 2 h, and a person or agent joining write one row to `project_space_events` (projects/lib/space-watch/). ' +
       'The `space-watcher` job wakes the space\'s one watcher session (source `system:space-watcher`, private to the space\'s ' +
@@ -614,7 +614,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
     platformDefault: () => false,
     enforcement: 'behavioral',
     enforcementNote:
-      'Off â‡’ a turn of an agent with `run` fails with "Program agents are off for this workspace" and runs nothing: no model call, no command. ' +
+      'Off ⇒ a turn of an agent with `run` fails with "Program agents are off for this workspace" and runs nothing: no model call, no command. ' +
       'BOX: the API lists the flag in KORTIX_FEATURE_FLAGS (projects/lib/feature-flag-env.ts); pi reads the compiled agent `run` and, only with the flag, ' +
       'runs it per turn in place of the model step (harness/pi/program.ts). WEB: the agent page shows the command in place of the model.',
   },
@@ -633,14 +633,14 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'ROUTES: every /v1/workspaces/:id/evals* route answers 403 `feature_disabled` when off (projects/routes/evals.ts). ' +
       'The `eval-runner` worker job (worker/jobs/eval-runner.ts) starts no trial of a project whose flag is off: its queued trials ' +
       'wait, and its running trials finish. BOX: off, a session box has no kortix-evals skill and its CLI hides `kortix evals` ' +
-      '(KORTIX_FEATURE_FLAGS â†’ kortixd). The `evals:` section of kortix.yaml stays valid either way. The eval_jobs and eval_trials ' +
+      '(KORTIX_FEATURE_FLAGS → kortixd). The `evals:` section of kortix.yaml stays valid either way. The eval_jobs and eval_trials ' +
       'rows and the Evals folder in Files stay.',
   },
   {
     key: 'desktop_tabs',
     name: 'Desktop tabs',
     description:
-      'The desktop app shows browser-style tabs in the title bar: each session, artifact and page opens in its own tab, and âŒ˜T, âŒ˜W and âŒ˜1â€“9 work like a browser. The web app is unchanged.',
+      'The desktop app shows browser-style tabs in the title bar: each session, artifact and page opens in its own tab, and ⌘T, ⌘W and ⌘1–9 work like a browser. The web app is unchanged.',
     stability: 'beta',
     wip: true,
     available: () => true,
@@ -893,7 +893,7 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'with it on falls back to the in-sandbox Chromium. SERVER: every tools/call to agent.mcp.kortix.com/browser answers a ' +
       'tool error naming the flag while it is off, so no browser opens (connectors/kortix-agent/server.ts); saved profiles ' +
       'stay in Platinum and come back when it is on. BOX: a box boots with AGENT_BROWSER_PROVIDER=kortix only while it is on ' +
-      '(projects/lib/feature-flag-env.ts); off, agent-browser starts the imageâ€™s Chromium. kortixd withholds the ' +
+      '(projects/lib/feature-flag-env.ts); off, agent-browser starts the image’s Chromium. kortixd withholds the ' +
       'kortix-browser-accounts skill. Boot-only: a change reaches the next new box. Turning it on adds the Browser connector ' +
       '(projects/routes/project-settings.ts).',
   },
@@ -937,7 +937,7 @@ const FLAG_BY_KEY: Record<FeatureFlagKey, FeatureFlagDef> = Object.fromEntries(
 ) as Record<FeatureFlagKey, FeatureFlagDef>;
 
 /** Registry order, for tests and iteration. Same members as the contract's
- *  FEATURE_FLAG_KEYS â€” unit-feature-flags.test.ts pins the equality. */
+ *  FEATURE_FLAG_KEYS — unit-feature-flags.test.ts pins the equality. */
 export const REGISTERED_FEATURE_FLAGS: readonly FeatureFlagDef[] = FLAGS;
 
 export function isFeatureFlagKey(value: unknown): value is FeatureFlagKey {
@@ -1014,7 +1014,7 @@ export function resolveFeatureFlags(metadata: unknown): Record<FeatureFlagKey, b
   ) as Record<FeatureFlagKey, boolean>;
 }
 
-/** Serialized catalog entry for the client (drives Settings â†’ Feature flags). */
+/** Serialized catalog entry for the client (drives Settings → Feature flags). */
 export interface FeatureFlagView {
   key: FeatureFlagKey;
   name: string;
@@ -1038,7 +1038,7 @@ export interface FeatureFlagView {
 
 /**
  * Build the per-project catalog the clients render. Self-contained so the UI
- * never hard-codes the flag list â€” add to FLAGS and it appears.
+ * never hard-codes the flag list — add to FLAGS and it appears.
  *
  * A `catalogHidden` entry appears only while it is on for this project, with
  * `operator_only: true`, so the clients show it read-only (see "Hidden
@@ -1071,7 +1071,7 @@ export function buildFeatureFlagCatalog(metadata: unknown): FeatureFlagView[] {
  * default for a project without its own choice; `off` (or 0/false/no) is the
  * kill switch: the flag resolves off for every project; unset or anything else
  * leaves it to each project (default off). With `off`, a read at a config
- * volume version id (`vc_â€¦`, a session or release pinned to one) still reaches
+ * volume version id (`vc_…`, a session or release pinned to one) still reaches
  * Platinum, because git cannot serve that version (`configSourceFor`).
  */
 export function configVolumesSwitch(): 'on' | 'off' | null {

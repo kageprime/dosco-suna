@@ -29,7 +29,7 @@ describe('pickerModelName', () => {
     );
   });
 
-  test('the managed twin is untouched â€” both read the same in their own group', () => {
+  test('the managed twin is untouched — both read the same in their own group', () => {
     expect(pickerModelName(model('gpt-6-astra', 'GPT-6 Astra', 'kortix'))).toBe('GPT-6 Astra');
   });
 

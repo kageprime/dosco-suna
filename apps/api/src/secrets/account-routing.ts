@@ -19,7 +19,7 @@ import { isBlockingWindow, type SubscriptionUsage } from '@kortix/llm-gateway';
 export const LEAVE_AT_PERCENT = 95;
 
 export interface Headroom {
-  /** The fullest open window, 0â€“100. */
+  /** The fullest open window, 0–100. */
   usedPercent: number;
   /** The provider refuses the account, or a window is spent. */
   exhausted: boolean;

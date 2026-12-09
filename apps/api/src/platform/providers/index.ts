@@ -46,7 +46,7 @@ export function getProvider(name: ProviderName): SandboxProvider {
 
 /**
  * Best-effort provider resolution for teardown paths. Returns null instead of
- * throwing when the provider cannot be constructed â€” its API key is unset
+ * throwing when the provider cannot be constructed — its API key is unset
  * (the provider is disabled on this deployment) or the name is not a known
  * provider (a legacy runtime deployed on a provider this API has since removed,
  * such as a stored `daytona` or `e2b` row).

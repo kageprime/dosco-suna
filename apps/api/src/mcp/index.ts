@@ -5,7 +5,7 @@
  * project and session that token can.
  *
  * Any MCP client adds the URL and signs in with OAuth ("Sign in with Kortix",
- * ../oauth): a `401` carries `WWW-Authenticate: Bearer resource_metadata=â€¦`,
+ * ../oauth): a `401` carries `WWW-Authenticate: Bearer resource_metadata=…`,
  * the client reads the RFC 9728 document, registers itself (RFC 7591), runs
  * the PKCE code flow, and returns with a `kortix_oat_` token that acts as the
  * user. A `kortix_pat_` (the CLI's token) works as a Bearer header too. Every
@@ -64,11 +64,11 @@ export type ToolResult = {
 };
 
 const text = (value: string, isError = false): ToolResult => ({
-  content: [{ type: 'text', text: value.length > MAX_RESULT_CHARS ? `${value.slice(0, MAX_RESULT_CHARS)}\nâ€¦[truncated at ${MAX_RESULT_CHARS} chars]` : value }],
+  content: [{ type: 'text', text: value.length > MAX_RESULT_CHARS ? `${value.slice(0, MAX_RESULT_CHARS)}\n…[truncated at ${MAX_RESULT_CHARS} chars]` : value }],
   ...(isError ? { isError: true } : {}),
 });
 
-// â”€â”€â”€ The Kortix API, in-process, as the caller â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── The Kortix API, in-process, as the caller ──────────────────────────────
 
 export type ApiReply = {
   status: number;
@@ -131,13 +131,13 @@ async function callApi(
 
 /** `label` (`METHOD path`) leads the first line when given; a 429/503 `Retry-After` closes the text. */
 function apiResult(r: ApiReply, label?: string): ToolResult {
-  const head = `${label ? `${label} â†’ ` : ''}HTTP ${r.status}`;
+  const head = `${label ? `${label} → ` : ''}HTTP ${r.status}`;
   const retry = (r.status === 503 || r.status === 429) && r.retryAfter ? `\nRetry after ${r.retryAfter} s.` : '';
   if (r.binary) return text(`${head} ${r.binary.type}, ${r.binary.bytes} bytes (binary, not shown)${retry}`, r.status >= 400);
   return text(`${head}\n${r.body}${retry}`, r.status >= 400);
 }
 
-// â”€â”€â”€ The OpenAPI catalog (search_api / describe_api) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── The OpenAPI catalog (search_api / describe_api) ────────────────────────
 
 let catalog: Promise<{ ops: Operation[]; doc: any }> | null = null;
 
@@ -151,7 +151,7 @@ function loadCatalog(ctx: ToolContext) {
         if (!path.startsWith('/v1/') || blockedPath(path)) continue;
         for (const [method, spec] of Object.entries<any>(methods)) {
           if (!['get', 'post', 'put', 'patch', 'delete'].includes(method)) continue;
-          // A legacy name (`/v1/projects/â€¦`) of a canonical `/v1/workspaces/â€¦`
+          // A legacy name (`/v1/projects/…`) of a canonical `/v1/workspaces/…`
           // route: search shows the canonical one only, so every hit is one route.
           if (spec?.['x-kortix-alias-of']) continue;
           ops.push({
@@ -184,7 +184,7 @@ function resolveRefs(node: any, doc: any, depth = 0): any {
   return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, resolveRefs(v, doc, depth + 1)]));
 }
 
-// â”€â”€â”€ Sessions and projects by id â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Sessions and projects by id ────────────────────────────────────────────
 
 function projectArg(input: Record<string, unknown>): string {
   const projectId = arg(input, 'project_id');
@@ -212,12 +212,12 @@ async function sessionPath(sessionId: string): Promise<string> {
   return `/v1/projects/${row.projectId}/sessions/${sessionId}`;
 }
 
-// â”€â”€â”€ Sandboxes (run_command / read_file / write_file / list_files) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Sandboxes (run_command / read_file / write_file / list_files) ──────────
 
 /** Time budget of one MCP request, under the load balancer's 60 s idle cut. */
 const REQUEST_BUDGET_MS = 55_000;
 
-/** `â€¦/v1/p/<external_id>/8000` or `/p/<external_id>/8000` â†’ the proxy path. */
+/** `…/v1/p/<external_id>/8000` or `/p/<external_id>/8000` → the proxy path. */
 function daemonPath(url: unknown): string | null {
   const id = typeof url === 'string' ? /\/p\/([^/]+)\/8000/.exec(url)?.[1] : undefined;
   return id ? `/v1/p/${id}/8000` : null;
@@ -235,7 +235,7 @@ async function resolveSandbox(ctx: ToolContext, sessionId: string): Promise<Sand
 }
 
 /**
- * One call to a session's sandbox daemon through the API's per-session proxy â€”
+ * One call to a session's sandbox daemon through the API's per-session proxy —
  * the path the web file panel and terminal use, so access is exactly theirs. A
  * stopped sandbox is started, then the call is retried until it answers. Pass a
  * resolved `Sandbox` to skip the session lookup (a tool that makes several
@@ -292,7 +292,7 @@ function envRpcResult(r: { status: number; body: string }, render: (value: any) 
   return text(render(reply.value));
 }
 
-// â”€â”€â”€ Commands as jobs (./jobs.ts) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Commands as jobs (./jobs.ts) ───────────────────────────────────────────
 
 /** Run a short shell script in the session's sandbox (env-rpc exec). */
 function sandboxScript(ctx: ToolContext, target: string | Sandbox, script: string, env: Record<string, string>, cwd?: string) {
@@ -316,7 +316,7 @@ async function sandboxExec(
   return { stdout: String(reply.value.stdout ?? ''), stderr: String(reply.value.stderr ?? ''), exitCode: Number(reply.value.exitCode ?? 0) };
 }
 
-/** `~` and `~/â€¦` mean the sandbox user's $HOME; the API does not know it, so ask the sandbox. */
+/** `~` and `~/…` mean the sandbox user's $HOME; the API does not know it, so ask the sandbox. */
 async function expandHome(ctx: ToolContext, sandbox: Sandbox, path: string): Promise<{ error: ToolResult } | { path: string }> {
   if (path !== '~' && !path.startsWith('~/')) return { path };
   const r = await sandboxExec(ctx, sandbox, 'printf %s "$HOME"');
@@ -358,7 +358,7 @@ export function page(items: string[], offset: number, limit: number | undefined,
     end += 1;
   }
   const more = items.length - end;
-  return more > 0 ? `${out.join('\n')}\nâ€¦ ${more} more ${unit}; call again with offset=${end}` : out.join('\n');
+  return more > 0 ? `${out.join('\n')}\n… ${more} more ${unit}; call again with offset=${end}` : out.join('\n');
 }
 
 /** A text file as `offset`/`limit` lines. */
@@ -368,7 +368,7 @@ function pageLines(content: string, input: Record<string, unknown>): ToolResult 
   return text(page(lines, intArg(input, 'offset') ?? 0, intArg(input, 'limit', 1), 'lines'));
 }
 
-// â”€â”€â”€ Sessions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Sessions ───────────────────────────────────────────────────────────────
 
 /** A session is busy while it boots, runs a turn, or holds queued prompts. */
 const BOOTING = new Set<string>(PROVISIONING_SESSION_STATUSES);
@@ -411,7 +411,7 @@ function limitArg(input: Record<string, unknown>, key: string, fallback: number,
   return Math.min(Math.max(Math.trunc(n), 1), max);
 }
 
-// â”€â”€â”€ Tools â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Tools ──────────────────────────────────────────────────────────────────
 
 const SESSION_ID = { type: 'string', description: 'The session_id (UUID).' } as const;
 const PROJECT_ID = { type: 'string', description: 'The project_id (UUID), from list_projects.' } as const;
@@ -428,7 +428,7 @@ const TOOLS = [
     name: 'start_session',
     title: 'Start a session',
     description:
-      'Start a Dosco session in a project with a first prompt. An agent runs it in its own cloud sandbox on its own git branch. Returns the session_id. Follow it with read_session and wait_seconds (the first turn needs ~10â€“60 s while the sandbox boots).',
+      'Start a Dosco session in a project with a first prompt. An agent runs it in its own cloud sandbox on its own git branch. Returns the session_id. Follow it with read_session and wait_seconds (the first turn needs ~10–60 s while the sandbox boots).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -610,7 +610,7 @@ const TOOLS = [
     name: 'find_operations',
     title: 'Find Kortix operations',
     description:
-      'Search the Kortix API by intent: every operation the web app and the kortix CLI use (sessions, files, secrets, connectors, triggers, agents, models, change requests, Apps, access, billing, audit), by its stable id. Returns `id â€” summary (METHOD path)` lines. Then describe_operation, then call_operation.',
+      'Search the Kortix API by intent: every operation the web app and the kortix CLI use (sessions, files, secrets, connectors, triggers, agents, models, change requests, Apps, access, billing, audit), by its stable id. Returns `id — summary (METHOD path)` lines. Then describe_operation, then call_operation.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -655,7 +655,7 @@ const TOOLS = [
     name: 'search_api',
     title: 'Search the Dosco API',
     description:
-      'Older name of find_operations, kept so existing clients and prompts keep working; prefer find_operations. Search the Dosco API â€” the routes the web app and the kortix CLI use: accounts, projects, sessions, files, secrets, connectors, triggers, agents, models, change requests, Apps, access, billing, audit. Returns METHOD /path â€” summary lines. Follow with describe_api, then call_api.',
+      'Older name of find_operations, kept so existing clients and prompts keep working; prefer find_operations. Search the Dosco API — the routes the web app and the kortix CLI use: accounts, projects, sessions, files, secrets, connectors, triggers, agents, models, change requests, Apps, access, billing, audit. Returns METHOD /path — summary lines. Follow with describe_api, then call_api.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -686,7 +686,7 @@ const TOOLS = [
     name: 'call_api',
     title: 'Call the Dosco API',
     description:
-      'Older name of call_operation, kept so existing clients and prompts keep working; prefer call_operation. Call any Dosco API route as the signed-in user, with their permissions. {workspaceId} (or the older {projectId}) in the path is replaced with project_id; replace every other {placeholder} yourself, e.g. /v1/workspaces/{workspaceId}/secrets/MY_KEY. Returns `METHOD path â†’ HTTP status` and the response body.',
+      'Older name of call_operation, kept so existing clients and prompts keep working; prefer call_operation. Call any Dosco API route as the signed-in user, with their permissions. {workspaceId} (or the older {projectId}) in the path is replaced with project_id; replace every other {placeholder} yourself, e.g. /v1/workspaces/{workspaceId}/secrets/MY_KEY. Returns `METHOD path → HTTP status` and the response body.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -872,7 +872,7 @@ export async function runTool(ctx: ToolContext, name: string, input: Record<stri
       const content = input.content;
       if (typeof content !== 'string') throw new ToolInputError('content is required');
       const base64 = input.encoding === 'base64';
-      // Buffer.from(â€¦, 'base64') is lenient: bad input would write junk bytes.
+      // Buffer.from(…, 'base64') is lenient: bad input would write junk bytes.
       if (base64 && (!/^[A-Za-z0-9+/=\s]*$/.test(content) || content.replace(/[=\s]/g, '').length % 4 === 1)) {
         throw new ToolInputError('content is not valid base64; nothing was written');
       }
@@ -897,7 +897,7 @@ export async function runTool(ctx: ToolContext, name: string, input: Record<stri
     case 'find_operations': {
       const hits = searchOperations(callableOperations(), arg(input, 'query'), limitArg(input, 'limit', 20, 100));
       if (hits.length === 0) return text('No matching operations. Try broader keywords.');
-      return text(hits.map((op) => `${op.spec.id} â€” ${op.summary || op.spec.id} (${op.method} ${op.path})`).join('\n'));
+      return text(hits.map((op) => `${op.spec.id} — ${op.summary || op.spec.id} (${op.method} ${op.path})`).join('\n'));
     }
     case 'describe_operation':
       return describeOperationTool(ctx, input);
@@ -909,7 +909,7 @@ export async function runTool(ctx: ToolContext, name: string, input: Record<stri
       const { ops } = await loadCatalog(ctx);
       const hits = searchOperations(ops, arg(input, 'query'), limitArg(input, 'limit', 20, 100));
       if (hits.length === 0) return text('No matching routes. Try broader keywords.');
-      return text(hits.map((op) => `${op.method} ${op.path}${op.summary && !op.summary.startsWith(op.method) ? ` â€” ${op.summary}` : ''}`).join('\n'));
+      return text(hits.map((op) => `${op.method} ${op.path}${op.summary && !op.summary.startsWith(op.method) ? ` — ${op.summary}` : ''}`).join('\n'));
     }
     case 'describe_api':
       return describeApiTool(ctx, input);
@@ -988,7 +988,7 @@ async function readSessionTool(ctx: ToolContext, input: Record<string, unknown>)
   }
   if ('error' in activity) return apiResult(activity.error!);
   const late = Symbol('late');
-  // The stored session log (`GET â€¦/log`), never the v1 transcript route (P8.3 removes it).
+  // The stored session log (`GET …/log`), never the v1 transcript route (P8.3 removes it).
   const log = await Promise.race([
     callApi(ctx, 'GET', `${path}/log`, { query: { limit } }),
     Bun.sleep(Math.max(ctx.deadline - Date.now() - 2_000, 0)).then(() => late),
@@ -1087,7 +1087,7 @@ async function readFileTool(ctx: ToolContext, input: Record<string, unknown>): P
     return { content: [{ type: 'image', data: file.content, mimeType: file.mimeType }] };
   }
   if (String(file.content).length > BINARY_INLINE_CHARS) {
-    return text(`${home.path} is binary, ${file.size} bytes (${file.mimeType}) â€” use run_command (e.g. base64 -w0 ${home.path} | cut -c 1-40000) to fetch it.`);
+    return text(`${home.path} is binary, ${file.size} bytes (${file.mimeType}) — use run_command (e.g. base64 -w0 ${home.path} | cut -c 1-40000) to fetch it.`);
   }
   return text(`Binary file (${file.mimeType}, ${file.size} bytes). Base64:\n${file.content}`);
 }
@@ -1158,9 +1158,9 @@ async function readSkillTool(ctx: ToolContext, input: Record<string, unknown>): 
     const r = await callApi(ctx, 'GET', '/v1/skills');
     if (r.status >= 400) return apiResult(r);
     const skills = JSON.parse(r.body).skills as { name: string; description: string; featureFlag?: string | null }[];
-    const guides = skills.filter((s) => !s.featureFlag || detail.flags.has(s.featureFlag)).map((s) => `${s.name} â€” ${s.description}`).join('\n\n');
+    const guides = skills.filter((s) => !s.featureFlag || detail.flags.has(s.featureFlag)).map((s) => `${s.name} — ${s.description}`).join('\n\n');
     if (!projectId) return text(guides);
-    const project = own.map((s) => `${s.slug} â€” ${s.description ?? '(no description)'}`).join('\n\n');
+    const project = own.map((s) => `${s.slug} — ${s.description ?? '(no description)'}`).join('\n\n');
     return text(`Project skills (read_skill with project_id and name):\n\n${project || '(none: the project has no skills/ directory)'}\n\nPlatform guides:\n\n${guides}`);
   }
   if (file) {
@@ -1345,13 +1345,13 @@ function instructions(): string {
     'Sessions: start_session delegates a task to a Dosco agent in its own cloud sandbox; read_session (with wait_seconds) follows it; send_message continues it; list_sessions finds existing ones.',
     "Sandboxes: run_command runs bash in a session's sandbox, and read_file / write_file / list_files reach its live /workspace. With a project_id instead of a session_id, read_file and list_files read the project's git repository.",
     'Platform knowledge: read_skill lists the Dosco guides; read_skill name=kortix-system is the complete reference.',
-    'Connectors (Gmail, Slack, GitHub, MCP servers, APIs a project connected): list_connectors shows what is connected and its accounts â†’ search_connector_actions finds an action by intent â†’ describe_connector_action reads its arguments â†’ call_connector runs it as you (pass `reason` for a write whose args are only ids; a `pending_approval` result carries a link the human opens, then call again). A connector that is not connected: connect_connector returns the url the human opens. upload_connector_attachment stages a file for a call; search_connector_apps finds an app (every MCP server, API and Composio app), get_connector_app lists its ways to connect and their tools, and add_connector installs one.',
+    'Connectors (Gmail, Slack, GitHub, MCP servers, APIs a project connected): list_connectors shows what is connected and its accounts → search_connector_actions finds an action by intent → describe_connector_action reads its arguments → call_connector runs it as you (pass `reason` for a write whose args are only ids; a `pending_approval` result carries a link the human opens, then call again). A connector that is not connected: connect_connector returns the url the human opens. upload_connector_attachment stages a file for a call; search_connector_apps finds an app (every MCP server, API and Composio app), get_connector_app lists its ways to connect and their tools, and add_connector installs one.',
     'read_skill with project_id also lists the project\'s own skills.',
     'Everything else the web app and the kortix CLI can do is a Dosco operation with a stable id: find_operations finds it by intent, describe_operation reads its arguments, call_operation runs it as you (project_id fills workspaceId). A held call answers pending_approval with a link for a person; Dosco runs it once after approval. search_api, describe_api and call_api are the older names of these three and still work.',
   ].join('\n');
 }
 
-// â”€â”€â”€ JSON-RPC â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── JSON-RPC ───────────────────────────────────────────────────────────────
 
 async function handleRpc(ctx: ToolContext, method: string, params: Record<string, any>): Promise<unknown> {
   switch (method) {
@@ -1384,7 +1384,7 @@ async function handleRpc(ctx: ToolContext, method: string, params: Record<string
 
 /**
  * Turns the auth middleware's 401 into the challenge MCP clients follow to find
- * the authorization server (RFC 9728 Â§5.1). URLs come from KORTIX_URL, never
+ * the authorization server (RFC 9728 §5.1). URLs come from KORTIX_URL, never
  * from the request (learnings 2026-08-19).
  */
 function challengeUnauthorized(c: Context, next: Next) {
